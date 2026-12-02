@@ -1290,7 +1290,7 @@ function aerox(ct) {
   mk(box(.02, .17, .2), MGrl, ct, .14, .37, .1, -.35);                                                       // radiator cover (right)
   for (const s of [-1, 1]) { rod([s * .12, .33, .63], [s * .12, .66, .44], .014, MC); tube([s * .12, .38, .6], [s * .12, .58, .48], .032, MB, ct, 8); } // twin shocks
   // bodywork
-  mk(prof([[-.34, .28], [.12, .28], [.14, .33], [-.34, .33]], .36, .012), MK, ct, 0, 0, 0); for (const s of [-1, 1]) mk(box(.11, .008, .4), MRib, ct, s * .12, .335, -.12); // floorboards
+  mk(prof([[-.34, .28], [.12, .28], [.14, .33], [-.34, .33]], .36, .012), MK, ct, 0, 0, 0); for (const s of [-1, 1]) mk(box(.11, .008, .4), MRib, ct, s * .12, .367, -.12); // floorboards
   mk(prof([[-.44, .31], [-.34, .27], [.26, .27], [.36, .33], [.32, .35], [-.36, .35]], .37, .012), MP, ct, 0, 0, 0); // floor skirt
   mk(prof([[-.3, .33], [.12, .33], [.16, .5], [.1, .66], [-.06, .64], [-.24, .5]], .2, .03), MP, ct, 0, 0, 0); // centre tunnel
   mk(prof([[-.3, .97], [-.23, .95], [-.18, .66], [-.15, .34], [-.24, .34], [-.27, .66]], .4, .015), MK, ct, 0, 0, 0); // inner leg shield
@@ -1432,7 +1432,7 @@ function nmax(ct, v) {
     mk(cyl(.021, .021, .1, 8), MCop, ct, s * .152, .57, .465, -1.03);
   }
   // bodywork
-  mk(prof([[-.36, .3], [.14, .3], [.16, .35], [-.36, .35]], .38, .012), MK, ct, 0, 0, 0); for (const s of [-1, 1]) mk(box(.13, .008, .42), MRib, ct, s * .12, .355, -.12); // floorboards + mats
+  mk(prof([[-.36, .3], [.14, .3], [.16, .35], [-.36, .35]], .38, .012), MK, ct, 0, 0, 0); for (const s of [-1, 1]) mk(box(.13, .008, .42), MRib, ct, s * .12, .399, -.12); // floorboards + mats
   // 11.99 accuracy round: the NMAX has a raised centre tunnel between the boards (fuel filler on top), painted along its sides
   mk(prof([[-.27, .35], [-.25, .6], [-.1, .65], [.06, .65], [.1, .56], [.1, .35]], .15, .03), MK, ct, 0, 0, 0); mk(cyl(.032, .032, .012, 10), MRd, ct, 0, .652, -.04);
   for (const s of [-1, 1]) mk(prof([[-.26, .44], [-.24, .57], [-.08, .6], [.09, .58], [.09, .5], [-.08, .48]], .012, .005), MP, ct, s * .079, 0, 0);
@@ -1517,7 +1517,7 @@ function xmax(ct) {
   }
   // body
   mk(prof([[-.52, .36], [.06, .36], [.09, .42], [-.5, .42]], .42, .012), ME, ct, 0, 0, 0);                    // floorboard
-  for (const s of [-1, 1]) mk(box(.13, .008, .46), MRib, ct, s * .11, .425, -.2);                             // floor mats
+  for (const s of [-1, 1]) mk(box(.13, .008, .46), MRib, ct, s * .13, .438, -.2);                             // floor mats
   mk(prof([[-.46, .42], [-.22, .42], [-.2, .48], [-.44, .5]], .16, .02), ME, ct, 0, 0, 0);                    // low centre rise at the toe
   // 11.99 accuracy round: the XMAX is not a flat-floor step-through. A tall centre tunnel (fuel tank, filler on top) joins the
   // leg shield to the seat, with the painted "boomerang" trim along each side of it
