@@ -750,21 +750,64 @@ function scooter(ct) {
   mk(prof([[-.27, .9], [-.2, .88], [-.15, .62], [-.12, .33], [-.21, .33], [-.24, .65]], .38, .015), MK, ct, 0, 0, 0); // inner leg shield
   mk(box(.03, .04, .03), MC, ct, 0, .62, -.15);
   mk(prof([[-.38, .3], [-.33, .15], [-.22, .125], [.1, .125], [.2, .2], [.2, .29]], .2, .012), MK, ct, 0, 0, 0); // black belly under the floorboard (132 mm ground clearance)                                                               // bag hook
-  // front body: the upper cowl slopes forward and down from under the handlebar cover to a beak just ahead of the front axle
-  // (the headlamps sit on it), then the chin steps back over the wheel; narrows to a V at the nose
-  const NOSE = [[-.69, .72], [-.64, .767], [-.55, .832], [-.46, .895], [-.38, .935]];
-  mk(taper(prof([...NOSE, [-.25, .93], [-.21, .7], [-.16, .38], [-.3, .33], [-.36, .45], [-.44, .565], [-.55, .625], [-.655, .675]], .42, .02), [[-.69, .32], [-.58, .54], [-.45, .84], [-.32, 1]]), MP, ct, 0, 0, 0); // front body
-  mk(taper(prof([...NOSE.map(([z, y]) => [z, y + .022]), ...NOSE.slice().reverse().map(([z, y]) => [z + .01, y - .025])], .2, .008), [[-.70, .15], [-.58, .4], [-.4, 1]]), MK, ct, 0, 0, 0); // gloss black centre V on top of the cowl
-  for (const s of [-1, 1]) for (const [y, z] of [[.66, -.37], [.72, -.35]]) mk(box(.024, .024, .13), MB, ct, s * .212, y, z, -.75, 0, 0); // 2026 side-fairing ducts (open slots)
-  B.decal = MDec; for (const s of [-1, 1]) mk(new THREE.PlaneGeometry(.15, .034), MDec, ct, s * .153, .66, .44, 0, s * PI / 2, -.14 * s); // 3D "Click" badge
-  for (const s of [-1, 1]) { // twin LED headlamps on the beak's outer corners, DRL strip up each top edge, signals in the wings
-    mk(box(.085, .05, .02), MK, ct, s * .08, .8, -.612, .95, 0, s * .55); mk(box(.065, .028, .02), MHead, ct, s * .082, .805, -.617, .95, 0, s * .55);
-    tube([s * .095, .795, -.645], [s * .175, .925, -.46], .008, MHead, ct, 4); mk(box(.02, .026, .07), MAmb, ct, s * .123, .745, -.58, .5, 0, 0);
+  // Build the painted shells around transverse sections. The shoulder crease and
+  // tucked lower edge change width independently as the panels sweep rearward.
+  function shell(sections, material) {
+    const vertices = [], indices = [], uvs = [];
+    for (const [z, crown, shoulder, keel, w] of sections) {
+      for (const [x, y] of [[0, crown], [.72*w, crown-.009], [w, shoulder],
+        [.66*w, keel+.018], [0, keel], [-.66*w, keel+.018], [-w, shoulder], [-.72*w, crown-.009]]) {
+        vertices.push(x, y, z);
+        uvs.push((z + .72) / 1.68, y);
+      }
+    }
+    const end = vertices.length / 3 - 8;
+    for (let i = 0; i < end; i++) {
+      const j = i - i % 8 + (i + 1) % 8;
+      indices.push(i, i+8, j, j, i+8, j+8);
+    }
+    for (let i = 1; i < 7; i++) indices.push(0, i, i+1, end, end+i+1, end+i);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    const facets = geo.toNonIndexed();
+    facets.computeVertexNormals();
+    mk(facets, material, ct, 0, 0, 0);
   }
+  shell([[-.705,.744,.722,.706,.043],[-.62,.806,.748,.653,.126],
+    [-.50,.88,.777,.575,.193],[-.38,.938,.786,.452,.214],
+    [-.28,.922,.735,.334,.195],[-.18,.68,.493,.315,.147]], MP);
+  shell([[-.704,.753,.742,.732,.017],[-.60,.831,.812,.798,.048],
+    [-.48,.902,.88,.86,.078],[-.37,.951,.93,.909,.103],[-.295,.944,.922,.908,.096]], MK);
+  for (const side of [-1, 1]) {
+    const point = (x,y,z) => [side*x,y,z];
+    // Recessed optical pods follow the folded outer shoulders of the apron.
+    const inner = point(.058,.764,-.678), outer = point(.169,.835,-.536);
+    tube(inner, outer, .032, MK, ct, 5);
+    tube(point(.061,.769,-.694), point(.17,.841,-.55), .019, MHead, ct, 5);
+    tube(point(.074,.79,-.66), point(.159,.882,-.48), .007, MHead, ct, 4);
+    tube(point(.174,.812,-.534), point(.197,.827,-.468), .009, MAmb, ct, 4);
+    // The cheek in the Wheeltek studio view folds around a dark triangular intake.
+    const cheek = [[-.51,.746],[-.355,.779],[-.263,.75],[-.285,.665],
+      [-.325,.50],[-.377,.554],[-.397,.671]];
+    mk(prof(cheek,.018,.004), MP, ct, side*.201,0,0);
+    mk(prof([[-.493,.733],[-.372,.744],[-.311,.725],[-.372,.71]],
+      .009,.002), MK, ct, side*.213,0,0);
+  }
+  B.decal = MDec;
+  for (const side of [-1,1]) mk(new THREE.PlaneGeometry(.15,.034), MDec, ct,
+    side*.163,.683,.44,0,side*PI/2,-.14*side);
   mk(prof([[-.02, .33], [.14, .33], [.18, .6], [.1, .72], [0, .72], [-.06, .56]], .26, .015), MK, ct, 0, 0, 0); // under-seat tunnel
-  mk(taper(prof([[.04, .7], [.3, .755], [.55, .81], [.75, .85], [.87, .872], [.93, .878], [.9, .835], [.78, .745], [.56, .615], [.36, .5], [.2, .455], [.1, .47], [.05, .58]], .3, .03), [[.7, 1], [.93, .5]]), MP, ct, 0, 0, 0); // rear body: a wedge, deep under the seat nose and thin at the pointed tail (11.99 accuracy round)
-  mk(prof([[.12, .47], [.3, .47], [.56, .6], [.7, .68], [.74, .56], [.62, .4], [.5, .3], [.18, .3]], .26, .01), MK, ct, 0, 0, 0);  // lower rear cover (black, up to the body's rising lower edge)
-  mk(prof([[-.09, .69], [-.06, .735], [.03, .755], [.19, .76], [.37, .81], [.54, .86], [.72, .885], [.83, .895], [.84, .87], [.72, .855], [.54, .83], [.37, .78], [.19, .715], [.03, .7], [-.04, .625], [-.085, .635]], .3, .03, 2), MS, ct, 0, 0, 0); // seat: thick, its nose hangs over the tunnel, rising to the tail
+  shell([[.015,.701,.631,.496,.108],[.14,.733,.626,.442,.147],
+    [.41,.785,.675,.523,.164],[.65,.837,.746,.648,.157],
+    [.82,.86,.804,.747,.126],[.944,.856,.832,.81,.063]], MP);
+  shell([[.08,.512,.43,.307,.105],[.28,.552,.436,.30,.135],
+    [.52,.632,.512,.348,.139],[.72,.727,.627,.542,.117]], MK);
+  shell([[-.084,.713,.683,.648,.072],[-.015,.753,.719,.685,.112],
+    [.19,.762,.73,.706,.143],[.31,.778,.746,.729,.149],
+    [.43,.831,.792,.763,.153],[.62,.867,.832,.805,.148],
+    [.79,.886,.853,.826,.117],[.837,.875,.852,.841,.081]], MS);
   for (const s of [-1, 1]) mk(prof([[.56, .83], [.62, .865], [.84, .885], [.86, .86], [.8, .845], [.62, .825]], .04, .01), MK, ct, s * .125, 0, 0); // 2026 one-piece grab bar: sculpted side
   mk(prof([[.78, .86], [.84, .885], [.88, .87], [.86, .845]], .29, .012), MK, ct, 0, 0, 0);                    // ... joined behind the seat
   mk(box(.13, .04, .03), MTail, ct, 0, .85, .955, .45); for (const s of [-1, 1]) mk(box(.04, .03, .04), MAmb, ct, s * .1, .8, .875);
@@ -784,6 +827,9 @@ function scooter(ct) {
   mk(box(.045, .065, .085), MCal, B.slider, .08, .02, .06);
   // handlebar cover (black wedge: low pointed front over the cowl, high just ahead of the bars) with the meter on its rear face
   mk(prof([[-.11, .02], [-.02, .03], [.1, .03], [.13, .11], [.05, .2], [-.01, .205], [-.06, .17], [-.11, .06]], .5, .022), MK, st, 0, 0, 0);
+  mk(taper(prof([[-.12,.059],[-.065,.181],[-.012,.216],[.05,.21],
+    [.057,.193],[-.01,.19]],.305,.006),[[-.12,.42],[-.045,.84],[.04,1]]),
+    MP, st, 0,0,0);
   clusterPlane(st, 0, .155, .09, -.71, .24);
   controls(st, .12, .02, .31, .23, [.27, .2, -.05]);
   // rider: upright, feet flat on the floorboard
@@ -795,7 +841,12 @@ function scooter(ct) {
     tube([.05, .2, -.02], [.13, .2, .3], .022, MC, B.exh); tube([.13, .2, .3], [.16, .21, .42], .022, MC, B.exh);
     const e = .4 + .41 * L, P = [[.38, .25], [.4, .34], [.4 + .38 * L, .34 + .09 * L], [e, .34 + .08 * L], [e, .3], [.46, .18]];
     mk(prof(P, .1, .015), m, B.exh, .17, 0, 0); mk(box(.075, .08, .02), MC, B.exh, .17, .34 + .03 * L, e + .025, .25); // body angled up to the back, alloy end plate
-    if (s === 0) mk(prof([[.41, .33], [.6, .375], [.58, .3], [.45, .24]], .012, .004), MAlu, B.exh, .225, 0, 0); // heat guard at the front of the can
+    if (s === 0) {
+      mk(prof([[.409,.309],[.46,.349],[.745,.419],[.792,.396],
+        [.741,.348],[.48,.242]],.018,.005), cf ? MCF : MK, B.exh,.229,0,0);
+      for (const [z,y] of [[.465,.292],[.732,.378]])
+        mk(cyl(.007,.007,.006,6), MC, B.exh,.241,y,z,0,0,PI/2);
+    }
     batchExh();
   };
 }
