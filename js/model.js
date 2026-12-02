@@ -1,5 +1,6 @@
 // Bike 3D models. Each builder fills the same handles (B.rearH, B.swing, B.steer, B.slider, B.thrG, levers,
 // B.rider, B.cam, B.exh) and sets B.G, the geometry the animation in main.js reads.
+// The wheel atlas also carries a helical alpha mask for eight-sided shock sleeves (palette mode 4).
 // Front of the bike is -z; ct coordinates are ground-relative at static sag.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -71,12 +72,18 @@ const UP = new THREE.Vector3(0, 1, 0);
 function rod(a, b, r, m) { const p = B.rearH.position, la = [a[0] - p.x, a[1] - p.y, a[2] - p.z], lb = [b[0] - p.x, b[1] - p.y, b[2] - p.z], o = tube(la, lb, r, m, B.rearH); (B.shk ||= []).push(o); (B.rods ||= []).push([la, lb]); return o; }
 // garage Shock springs (sp.sprC): a coil over each shock, hung on the hub with the rod (so it rides up with the wheel). la / lb = the rod's ends
 // in rear-hub space; the coil runs from just above the lower eye to under the top mount, around the shock body
-const MSpr = std(0xc21d1d, .35, .4);
+const MSpr = std(0x28282b, .35, .4);
 function coil(la, lb) {
-  const a = new THREE.Vector3(...la), d = new THREE.Vector3(...lb).sub(a), L = d.length(), R = .038, n = 7, pts = [];
-  for (let i = 0; i <= n * 10; i++) { const t = i / (n * 10), w = t * n * 2 * PI; pts.push(new THREE.Vector3(Math.cos(w) * R, L * (.08 + .62 * t), Math.sin(w) * R)); }
-  const o = mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 10, .0065, 5, false), MSpr, B.rearH, a.x, a.y, a.z);
-  o.quaternion.setFromUnitVectors(UP, d.normalize()); B.shk.push(o);
+  const a = new THREE.Vector3(...la), d = new THREE.Vector3(...lb).sub(a), L = d.length();
+  // Unwrap seven turns on an open sleeve. The diagonal repeats one pitch across its seam.
+  const tile = wheelTile('spring', 1, c => {
+    c.lineWidth = .115; c.strokeStyle = '#fff'; c.beginPath();
+    for (let n = 0; n <= 7; n++) { const y = 1 - n * 2 / 7; c.moveTo(-1, y); c.lineTo(1, y - 2 / 7); }
+    c.stroke();
+  });
+  const geo = new THREE.CylinderGeometry(.038, .038, L * .62, 8, 1, true);
+  tileUV(geo, tile, 1); a.addScaledVector(d, .39);
+  const o = mk(geo, MSpr, B.rearH, a.x, a.y, a.z); o.quaternion.setFromUnitVectors(UP, d.normalize()); B.shk.push(o);
 }
 function tube(a, b, r, m, par, seg = 6) {
   const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), L = D.length(), o = mk(cyl(r, r, L, seg), m, par, 0, 0, 0);
@@ -118,9 +125,13 @@ function wheelTile(key, S, draw) {
 }
 // plane of half-size S facing +x (s = 1) or -x (s = -1), UVs on tile i
 function wheelPlane(g, S, s, x, tile) {
-  const geo = new THREE.PlaneGeometry(2 * S, 2 * S).rotateY(s * PI / 2), uv = geo.attributes.uv, tx = (tile % WTW) * WTS, ty = (tile / WTW | 0) * WTS;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (tx + uv.getX(i) * WTS) / WTC.width, 1 - (ty + (1 - uv.getY(i)) * WTS) / WTC.height);
+  const geo = new THREE.PlaneGeometry(2 * S, 2 * S).rotateY(s * PI / 2);
+  tileUV(geo, tile);
   return mk(geo, MWF, g, x, 0, 0);
+}
+function tileUV(geo, tile, inset = 0) {
+  const uv = geo.attributes.uv, x = (tile % WTW) * WTS + inset, y = (tile / WTW | 0) * WTS + inset, size = WTS - 2 * inset;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * size) / WTC.width, 1 - (y + (1 - uv.getY(i)) * size) / WTC.height);
 }
 const wring = (g, r, hw) => { g.lineWidth = 2 * hw; g.beginPath(); g.arc(0, 0, r, 0, 2 * PI); g.stroke(); };
 const wdisc = (g, r, c) => { g.fillStyle = WCOL[c]; g.beginPath(); g.arc(0, 0, r, 0, 2 * PI); g.fill(); };
@@ -144,6 +155,13 @@ function wheelFaces(g, sp, f = 1) {
         c.strokeStyle = WCOL[sp.sc]; c.lineWidth = w; c.lineCap = 'round';
         for (let i = 0; i < sp.n; i++) { const a = i * 2 * PI / sp.n, P = (r, d) => [Math.sin(a + d) * r, -Math.cos(a + d) * r];
           c.beginPath(); c.moveTo(...P(sp.r0, 0)); c.lineTo(...P(sp.y, 0)); c.lineTo(...P(sp.r1, -sp.to)); c.moveTo(...P(sp.y, 0)); c.lineTo(...P(sp.r1, sp.to)); c.stroke(); }
+      } else if (sp.sc === 'B' && !sp.to) { // tangent-laced wire wheels: paired spokes leave each hub flange in opposite directions
+        c.strokeStyle = WCOL.B; c.lineWidth = 1.25 / k;
+        for (let i = 0; i < sp.n; i++) {
+          const a = i * 2 * PI / sp.n; c.save(); c.rotate(a); c.beginPath();
+          for (const side of [-1, 1]) { c.moveTo(side * sp.r0 * .8, -sp.r0 * .6); c.lineTo(-side * sp.r1 * .08, -sp.r1); }
+          c.stroke(); c.restore();
+        }
       } else if (sp.tb) { // turbine: blades swept round the hub, wide at the hub, thin at the rim
         for (let i = 0; i < sp.n; i++) { const a = i * 2 * PI / sp.n, P = (r, d) => [Math.sin(a + d) * r, -Math.cos(a + d) * r];
           c.beginPath(); c.moveTo(...P(sp.r0 * 1.3, -.34)); c.lineTo(...P(sp.r1 * .6, sp.tb * .5 - .1)); c.lineTo(...P(sp.r1, sp.tb - .05)); c.lineTo(...P(sp.r1, sp.tb + .07)); c.lineTo(...P(sp.r1 * .6, sp.tb * .5 + .13)); c.lineTo(...P(sp.r0 * 1.3, .34)); c.closePath(); c.fill(); }
@@ -153,24 +171,26 @@ function wheelFaces(g, sp, f = 1) {
     })).scale.setScalar(pk);
   }
   for (let [x, r, kind] of sp.plates || []) {
-    if (kind === 'disc' && TY.dk) { kind = 'wave'; if (TY.dk > 1) r = Math.min(r * 1.22, rim0 * f - .012); }
+    if (kind !== 'drum' && TY.dk) { kind = 'wave'; if (TY.dk > 1) r = Math.min(r * 1.22, rim0 * f - .012); }
     const S2 = r + .006;
     wheelPlane(g, S2, Math.sign(x), x, wheelTile(JSON.stringify(['p', S2, kind]), S2, c => {
       wdisc(c, r, 'B');
-      if (kind === 'disc') { wdisc(c, r * .55, 'K'); c.fillStyle = WCOL.K; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc(Math.cos(i * PI / 5) * r * .78, Math.sin(i * PI / 5) * r * .78, r * .07, 0, 2 * PI); c.fill(); } }
+      if (kind === 'drum') { c.strokeStyle = WCOL.K; wring(c, r * .81, r * .025); wdisc(c, r * .22, 'K'); wdisc(c, r * .14, 'B'); }
+      if (kind === 'disc' || kind === 'petal') { wdisc(c, r * .55, 'K'); c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc(Math.cos(i * PI / 5) * r * .78, Math.sin(i * PI / 5) * r * .78, r * .07, 0, 2 * PI); c.fill(); } }
+      if (kind === 'petal') for (let i = 0; i < 8; i++) { const a = i * PI / 4; c.beginPath(); c.arc(Math.cos(a) * r * 1.2, Math.sin(a) * r * 1.2, r * .25, 0, 2 * PI); c.fill(); }
       if (kind === 'wave') { // floating wave (petal) disc: scalloped edge, slots, a narrow braking band on a dark carrier
-        wdisc(c, r * .66, 'K'); c.fillStyle = WCOL.K; for (let i = 0; i < 18; i++) { const a = i * PI / 9; c.beginPath(); c.arc(Math.cos(a) * r * .83, Math.sin(a) * r * .83, r * .045, 0, 2 * PI); c.fill(); }
-        c.fillStyle = WCOL.B; for (let i = 0; i < 6; i++) { const a = i * PI / 3 + .3; c.beginPath(); c.arc(Math.cos(a) * r * .66, Math.sin(a) * r * .66, r * .06, 0, 2 * PI); c.fill(); }
+        wdisc(c, r * .66, 'K'); c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 18; i++) { const a = i * PI / 9; c.beginPath(); c.arc(Math.cos(a) * r * .83, Math.sin(a) * r * .83, r * .045, 0, 2 * PI); c.fill(); }
+        c.globalCompositeOperation = 'source-over'; c.fillStyle = WCOL.B; for (let i = 0; i < 6; i++) { const a = i * PI / 3 + .3; c.beginPath(); c.arc(Math.cos(a) * r * .66, Math.sin(a) * r * .66, r * .06, 0, 2 * PI); c.fill(); }
         c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 12; i++) { const a = i * PI / 6; c.beginPath(); c.arc(Math.cos(a) * r * 1.06, Math.sin(a) * r * 1.06, r * .13, 0, 2 * PI); c.fill(); } c.globalCompositeOperation = 'source-over';
       }
     }));
   }
 }
-// tyre: torus of tube radius t at centre radius R (wx = width / height). The garage's tyre option reshapes it inside the same outer
+// tyre: torus of tube radius t at centre radius R (width = stock section width in metres; six radial segments span sqrt(3) * t). The garage's tyre option reshapes it inside the same outer
 // radius (physics keeps sp.r): TY.t = section height x (a low profile leaves a bigger rim, a balloon tyre a smaller one), TY.w =
 // width x, TY.k = knobby blocks, TY.s = a painted sidewall band (whitewall, race stripe; colour in MSide). Returns the rim scale.
-function tyre(g, R, t, wx = 1, seg = 20) {
-  const kn = TY.k ? .012 : 0, t2 = t * TY.t, R2 = R + t - t2 - kn, hw = t * wx * TY.w, f = (R2 - t2) / (R - t);
+function tyre(g, R, t, width = Math.sqrt(3) * t, seg = 20) {
+  const kn = TY.k ? .012 : 0, t2 = t * TY.t, R2 = R + t - t2 - kn, hw = width / Math.sqrt(3) * TY.w, f = (R2 - t2) / (R - t);
   mk(new THREE.TorusGeometry(R2, t2, 6, seg).scale(1, 1, hw / t2), MR, g, 0, 0, 0, 0, PI / 2);
   if (TY.s) for (const s of [-1, 1]) mk(new THREE.RingGeometry(R2 - .3 * t2, R2 + .3 * t2, seg * 2).rotateY(s > 0 ? PI / 2 : -PI / 2), MSide, g, s * (.866 * hw + .002), 0, 0);
   if (TY.k) { // two staggered rows of blocks
@@ -181,17 +201,17 @@ function tyre(g, R, t, wx = 1, seg = 20) {
   return f;
 }
 // wheel: chunky low-poly tyre torus + flat faces (spokes: twin = "Y" pairs; disc on the right; ex = extra pinstripes / alloy drum)
-function wheelG(R, t, rim, spokes, sw, twin, disc = .11, ex = {}) {
-  const g = new THREE.Group(), f = tyre(g, R, t);
-  wheelFaces(g, { rim, lip: .013, n: spokes, w: sw, to: ex.y ? ex.to : twin ? .15 : 0, y: ex.y, r0: .045, r1: rim + .015, sc: 'R', hub: .05, hc: 'R', sx: ex.sx, sr: ex.sr, sw: ex.sw, plates: [...(disc ? [[.058, disc, 'disc']] : []), ...(ex.plates || [])] }, f);
+function wheelG(R, t, rim, spokes, sw, twin, disc = .11, ex = {}, width) {
+  const g = new THREE.Group(), f = tyre(g, R, t, width);
+  wheelFaces(g, { rim, lip: .013, n: spokes, w: sw, to: ex.y ? ex.to : twin ? .15 : 0, y: ex.y, r0: .045, r1: rim + .015, sc: 'R', hub: .05, hc: 'R', sx: ex.sx, sr: ex.sr, sw: ex.sw, plates: [...(disc ? [[.058, disc, ex.wave ? 'petal' : 'disc']] : []), ...(ex.plates || [])] }, f);
   return g;
 }
-// sport wheel: fat tyre (torus squashed to width wx), rim with paint pinstripes (MRS), 5 split "Y" spokes, floating discs
+// sport wheel: fat tyre (stock section width), rim with paint pinstripes (MRS), 5 split "Y" spokes, floating discs
 // (front: twin 310 mm, rear: 240 mm on the right)
 const MRS = std(0x15161a, .4, .3), MGold = std(0xc39a45, .3, .85), MEng = std(0x3e4249, .5, .6), MCov = std(0x60656d, .4, .7);
-function wheelS(R, t, wx, rim, front, dr = front ? .155 : .12, one = false) {
-  const g = new THREE.Group(), f = tyre(g, R, t, wx, 22);
-  wheelFaces(g, { rim, lip: .014, n: 5, w: .028, to: .14, r0: .045, r1: rim - .005, sc: 'R', hub: .055, hc: 'R', sx: [-.045, .045], sr: rim - .002, sw: .006, plates: front && !one ? [[-.075, dr, 'disc'], [.075, dr, 'disc']] : [[front ? .075 : .072, dr, 'disc']] }, f);
+function wheelS(R, t, width, rim, front, dr = front ? .155 : .12, one = false, rotor = 'disc') {
+  const g = new THREE.Group(), f = tyre(g, R, t, width, 22);
+  wheelFaces(g, { rim, lip: .014, n: 5, w: .028, to: .14, r0: .045, r1: rim - .005, sc: 'R', hub: .055, hc: 'R', sx: [-.045, .045], sr: rim - .002, sw: .006, plates: front && !one ? [[-.075, dr, 'disc'], [.075, dr, 'disc']] : [[front ? .075 : .072, dr, rotor]] }, f);
   return g;
 }
 const MVis = std(0x0c0f14, .1, .6), MVisG = std(0x2c3036, .15, .5), MAlu = std(0xb9bec4, .32, .75), MCop = std(0xb8682c, .35, .6),
@@ -486,7 +506,7 @@ function controls(st, y, z, hw, lv, mir, noClu) {
 // with grab rails and a long plate hanger, silver heat-shielded can, copper 6-spoke mags with petal discs.
 function sport(ct) {
   B.G = { rw: .29, rearZ: .65, fork: .728, rake: .436, pivotY: .42, pivotZ: .08, swingX: 0 }; B.wheelCol = 0x16171a; B.cargo = { y: .9, z: .47 };
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, .29, .65); ct.add(B.rearH); B.rearW = wheelG(.25, .04, .212, 5, .02, true, .095); B.rearH.add(B.rearW);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, .29, .65); ct.add(B.rearH); B.rearW = wheelG(.25, .04, .212, 6, .02, false, .095, { wave: true }, .080); B.rearH.add(B.rearW);
   mk(cyl(.075, .075, .012, 10), MB, B.rearH, -.065, 0, 0, 0, 0, PI / 2);                                       // sprocket
   mk(arc(.305, .33, 1.35, 2.6, .11), MF, B.rearH, 0, 0, 0);                                                   // inner rear fender
   // double-sided box swingarm + chain (one mesh, stretched pivot->axle each frame)
@@ -520,7 +540,7 @@ function sport(ct) {
   mk(box(.22, .03, .08), MB, st, 0, .04, 0); mk(box(.2, .025, .07), MB, st, 0, -.13, 0);                    // yokes
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -.728;
   for (const s of [-1, 1]) mk(cyl(.031, .028, .34, 8), MK, B.slider, s * .08, .17, 0);                        // black fork lowers
-  B.frontW = wheelG(.25, .04, .212, 5, .02, true, .13); B.slider.add(B.frontW);
+  B.frontW = wheelG(.25, .04, .212, 6, .02, false, .13, { wave: true }, .070); B.slider.add(B.frontW);
   mk(arc(.3, .325, 1.05 + .436, 2.5 + .436, .1), MF, B.slider, 0, 0, 0);                                      // front fender
   mk(box(.05, .075, .1), MCal, B.slider, .088, .03, .07);                                                      // caliper
   mk(profSt([[-.3, 1.07], [-.4, 1.06], [-.5, .98], [-.545, .9], [-.51, .84], [-.42, .84], [-.36, .88], [-.3, .96]], .25, .02), MP, st, 0, 0, 0); // cowl: short and tall, tight to the fork (11.99 accuracy round: it was a long beak)
@@ -556,7 +576,7 @@ function sport(ct) {
 // grab loop, slim black can with a black shield and a silver tip, blue 5-spoke mags, gold front caliper, black fork legs.
 function sniper(ct) {
   B.G = { rw: .3, rearZ: .67, fork: .73, rake: .436, pivotY: .43, pivotZ: .09, swingX: 0 }; B.wheelCol = 0x1f44d8; B.cargo = { y: .89, z: .5 }; B.fenderPaint = true;
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, .3, .67); ct.add(B.rearH); B.rearW = wheelS(.255, .045, 1.35, .21, false, .115); B.rearH.add(B.rearW);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, .3, .67); ct.add(B.rearH); B.rearW = wheelS(.255, .045, .120, .21, false, .115); B.rearH.add(B.rearW);
   mk(cyl(.075, .075, .012, 10), MB, B.rearH, -.065, 0, 0, 0, 0, PI / 2);                                       // sprocket
   mk(box(.03, .06, .07), MGold, B.rearH, .095, .1, -.09);                                                      // rear caliper
   mk(arc(.31, .335, 1.35, 2.6, .12), MF, B.rearH, 0, 0, 0);                                                   // inner rear fender
@@ -597,7 +617,7 @@ function sniper(ct) {
   mk(box(.22, .03, .08), MB, st, 0, .04, 0); mk(box(.2, .025, .07), MB, st, 0, -.13, 0);                    // yokes
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -.73;
   for (const s of [-1, 1]) mk(cyl(.031, .028, .34, 8), MK, B.slider, s * .08, .17, 0);                        // black fork legs
-  B.frontW = wheelS(.246, .042, 1.05, .204, true, .13, true); B.slider.add(B.frontW);
+  B.frontW = wheelS(.246, .042, .090, .204, true, .13, true); B.slider.add(B.frontW);
   mk(arc(.295, .32, 1.05 + .436, 2.5 + .436, .1), MF, B.slider, 0, 0, 0);                                     // front fender (paint)
   mk(box(.05, .075, .1), MGold, B.slider, .09, .03, .07);                                                    // gold caliper
   // handlebar cover (turns with the bars): black body, blue pointed visor, slit position lamp, smoked lip, meter on the rear slope
@@ -637,7 +657,7 @@ const MFkW = std(0x15161a, .34, .3);
 function winner(ct) {
   B.G = { rw: .3, rearZ: .645, fork: .73, rake: .445, pivotY: .43, pivotZ: .09, swingX: 0 }; B.wheelCol = 0x16171a; B.cargo = { y: .9, z: .5 }; B.fenderPaint = true; B.decal = MDec;
   B.look = sp => { const gold = sp.lv === 'k' || sp.lv === 'm'; MFkW.color.set(gold ? 0xb8923c : 0x15161a); MFkW.metalness = gold ? .8 : .3; };
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, .3, .645); ct.add(B.rearH); B.rearW = wheelS(.257, .045, 1.35, .212, false, .11); B.rearH.add(B.rearW);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, .3, .645); ct.add(B.rearH); B.rearW = wheelS(.257, .045, .120, .212, false, .11); B.rearH.add(B.rearW);
   mk(cyl(.078, .078, .012, 10), MB, B.rearH, -.065, 0, 0, 0, 0, PI / 2);                                       // 44T sprocket
   mk(box(.03, .06, .07), MCal, B.rearH, .095, .1, -.07);                                                       // rear caliper
   mk(arc(.312, .336, 1.3, 2.55, .13), MF, B.rearH, 0, 0, 0);                                                  // inner rear fender (hugger under the tail)
@@ -716,7 +736,7 @@ const CLICKW = { y: .095, to: .16 }; // the Click's 5 split Y spokes (stem out t
 function scooter(ct) {
   const rw = .258, rake = .46, headY = .86, fork = (headY - rw) / Math.cos(rake), headZ = -.64 + fork * Math.sin(rake);
   B.G = { rw, rearZ: .64, fork, rake, pivotY: .34, pivotZ: .02, swingX: -.1 }; B.wheelCol = 0x1c1d21; B.cargo = { y: .82, z: .46 }; B.fenderPaint = true; // body-colour front fender
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .64); ct.add(B.rearH); B.rearW = wheelG(.215, .045, .175, 5, .017, true, 0, CLICKW); B.rearH.add(B.rearW);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .64); ct.add(B.rearH); B.rearW = wheelG(.215, .045, .175, 5, .017, true, 0, CLICKW, .100); B.rearH.add(B.rearW);
   mk(arc(.27, .295, 1.3, 2.55, .11), MK, B.rearH, 0, 0, 0);                                                  // rear hugger
   // unit swing: engine + CVT case pivots with the rear wheel (stretched between pivot and axle each frame)
   B.swing = mk(prof([[-.5, -.07], [-.5, .06], [-.2, .1], [.42, .08], [.5, .02], [.46, -.06], [.2, -.09]], .12, .015), MG, ct, -.1, .3, .33);
@@ -756,7 +776,7 @@ function scooter(ct) {
   for (const s of [-1, 1]) mk(cyl(.02, .02, .42), MC, st, s * .07, -.22, 0);
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) mk(cyl(.03, .027, .3, 8), MK, B.slider, s * .07, .15, 0);
-  B.frontW = wheelG(.215, .043, .175, 5, .017, true, .1, CLICKW); B.slider.add(B.frontW);
+  B.frontW = wheelG(.215, .043, .175, 5, .017, true, .1, CLICKW, .090); B.slider.add(B.frontW);
   // big body-colour front fender with a forward beak (drawn as bike-frame offsets from the axle, turned into the slider's raked frame)
   const fs = ([dz, dy]) => [-dy * Math.sin(rake) + dz * Math.cos(rake), dy * Math.cos(rake) + dz * Math.sin(rake)];
   mk(taper(prof([[.12, .272], [.04, .306], [-.06, .312], [-.14, .296], [-.21, .268], [-.17, .254], [-.1, .27], [-.04, .281], [.04, .277], [.12, .25]].map(fs), .13, .01), [[-.36, .45], [-.2, 1]]), MF, B.slider, 0, 0, 0);
@@ -798,7 +818,7 @@ function supersport(ct) {
   const rw = .315, rake = .445, headY = .92, fz = -.731, fy = .30, fork = (headY - fy) / Math.cos(rake), headZ = fz + fork * Math.sin(rake);
   B.G = { rw, rearZ: .72, fork, rake, pivotY: .505, pivotZ: .28, swingX: 0 }; B.wheelCol = 0x15161a; B.cargo = { y: .84, z: .6 }; B.fenderPaint = true; B.decal = MDec;
   // rear wheel, sprocket (left), caliper (right), hugger
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .72); ct.add(B.rearH); B.rearW = wheelS(.265, .05, 1.8, .216, false); B.rearH.add(B.rearW);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .72); ct.add(B.rearH); B.rearW = wheelS(.265, .05, .180, .216, false); B.rearH.add(B.rearW);
   mk(cyl(.1, .1, .012, 12), MB, B.rearH, -.085, 0, 0, 0, 0, PI / 2); mk(box(.03, .06, .07), MCal, B.rearH, .1, .09, -.08);
   mk(arc(.33, .35, 1.45, 2.45, .16), MK, B.rearH, 0, 0, 0);
   // cast box swingarm + chain on the left (unit length, stretched pivot -> axle each frame)
@@ -851,7 +871,7 @@ function supersport(ct) {
   mk(box(.3, .03, .09), MB, st, 0, .015, 0); mk(box(.28, .03, .08), MB, st, 0, -.13, 0);                     // yokes
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) { mk(cyl(.021, .021, .34, 8), MC, B.slider, s * .1, .19, 0); mk(box(.05, .07, .07), MB, B.slider, s * .1, .02, 0); mk(box(.035, .1, .06), MCal, B.slider, s * .108, .1, .1); } // inner tubes, axle feet, radial calipers
-  B.frontW = wheelS(.25, .05, 1.2, .216, true); B.slider.add(B.frontW);
+  B.frontW = wheelS(.25, .05, .120, .216, true); B.slider.add(B.frontW);
   mk(arc(.315, .335, 1.35 + rake, 2.45 + rake, .13), MF, B.slider, 0, 0, 0);                                  // front fender (body colour)
   controls(st, -.003, .04, .34, .24, null);
   clusterPlane(ct, 0, .995, -.505, -.55, .2);                                                                   // 5" TFT
@@ -892,7 +912,7 @@ function h2(ct, v) {
   const rw = .326, rake = .4276, headY = .92, fz = -.725, fy = .30, fork = (headY - fy) / Math.cos(rake), headZ = fz + fork * Math.sin(rake), R = v === 1;
   B.G = { rw, rearZ: .73, fork, rake, pivotY: .46, pivotZ: .14, swingX: 0 }; B.wheelCol = 0x15161a; B.cargo = { y: .9, z: .62 }; B.fenderPaint = false; B.calCol = 0xb9bec4;
   // rear: wheel (disc + caliper on the right), sprocket and the single-sided hub carrier on the left, hugger
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .73); ct.add(B.rearH); B.rearW = wheelS(.274, .052, 1.95, .216, false, .125); B.rearH.add(B.rearW);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .73); ct.add(B.rearH); B.rearW = wheelS(.274, .052, .200, .216, false, .125); B.rearH.add(B.rearW);
   mk(cyl(.1, .1, .012, 12), MB, B.rearH, -.17, 0, 0, 0, 0, PI / 2); mk(cyl(.07, .06, .07, 10), MAlu, B.rearH, -.135, 0, 0, 0, 0, PI / 2);
   mk(box(.03, .07, .08), MCal, B.rearH, .1, -.1, -.05); mk(arc(.345, .36, 1.5, 2.4, .2), MK, B.rearH, 0, 0, 0);
   // single-sided cast swingarm on the left + chain outboard of it (unit length, stretched pivot -> axle each frame)
@@ -949,7 +969,7 @@ function h2(ct, v) {
   mk(box(.3, .03, .09), MAlu, st, 0, .015, 0); mk(box(.28, .03, .08), MB, st, 0, -.13, 0);
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) { mk(cyl(.0215, .0215, .34, 8), MC, B.slider, s * .1, .19, 0); mk(box(.05, .07, .07), MB, B.slider, s * .1, .02, 0); mk(box(.035, .11, .06), MCal, B.slider, s * .108, .1, .1); } // radial monobloc calipers
-  B.frontW = wheelS(.25, .05, 1.2, .216, true, .165); B.slider.add(B.frontW);
+  B.frontW = wheelS(.25, .05, .120, .216, true, .165); B.slider.add(B.frontW);
   mk(arc(.315, .335, 1.35 + rake, 2.45 + rake, .13), MF, B.slider, 0, 0, 0);
   controls(st, -.003, .04, .34, .24, null);
   clusterPlane(ct, 0, 1.01, -.44, -.38, .2, .012);                                                                // on the screen's rider-side face (the screen is a solid wedge: inside it the meter was hidden)
@@ -978,7 +998,7 @@ function h2(ct, v) {
 // Leftovers with their own textures (grille, plate, floor mat, decal, cluster) are merged per material per group.
 const PN = 48, PA = [], PB = [], PE = [], PAL = new Map();
 for (let i = 0; i < PN; i++) { PA.push(new THREE.Vector4(1, 1, 1, .5)); PB.push(new THREE.Vector4()); PE.push(new THREE.Vector4()); }
-function writePal(m, i) { const c = m.color, e = m.emissive, k = m.emissiveIntensity; PA[i].set(c.r, c.g, c.b, m.roughness); PB[i].set(m.metalness, m === MWF ? 3 : m.map === LIV.t ? 1 : m.map === CF ? 2 : 0, m.userData.cc || 0, m.userData.ccr || .06); PE[i].set(e.r * k, e.g * k, e.b * k, 0); }
+function writePal(m, i) { const c = m.color, e = m.emissive, k = m.emissiveIntensity; PA[i].set(c.r, c.g, c.b, m.roughness); PB[i].set(m.metalness, m === MSpr ? 4 : m === MWF ? 3 : m.map === LIV.t ? 1 : m.map === CF ? 2 : 0, m.userData.cc || 0, m.userData.ccr || .06); PE[i].set(e.r * k, e.g * k, e.b * k, 0); }
 function palIdx(m) { let i = PAL.get(m); if (i === undefined) { if (PAL.size >= PN) console.warn('bike palette full (PN): a material shares the last entry'); i = Math.min(PAL.size, PN - 1); PAL.set(m, i); writePal(m, i); } return i; }
 function syncPal() { for (const [m, i] of PAL) writePal(m, i); }
 const palable = m => m.isMeshStandardMaterial && !m.vertexColors && !m.transparent && !m.alphaTest && (!m.map || m.map === LIV.t || m.map === CF);
@@ -989,12 +1009,12 @@ function palMat(PA, PB, PE, lt) {
   const m = Q.lite ? new THREE.MeshStandardNodeMaterial() : new THREE.MeshPhysicalNodeMaterial(), i = attribute('pal', 'float').add(.5).toInt(), a = uA.element(i), b = uB.element(i), u = uv();
   const liv = texture(lt, u.mul(vec2(1 / (LZ1 - LZ0), 1 / (LY1 - LY0))).add(vec2(-LZ0 / (LZ1 - LZ0), -LY0 / (LY1 - LY0)))), cf = texture(CF, u.mul(4));
   // wheel faces (mode 3, see "flat wheel faces"): the colour comes from palette entries 0 / 1 / 2 by the texture's R / G / B, black = dark parts
-  const wt = texture(WTX, u), isW = b.y.greaterThan(2.5), wsum = wt.r.add(wt.g).add(wt.b).min(1), wk = float(1).sub(wsum);
+  const wt = texture(WTX, u), isW = b.y.equal(3), wsum = wt.r.add(wt.g).add(wt.b).min(1), wk = float(1).sub(wsum);
   const ent = j => uA.element(j).rgb.mul(select(uB.element(j).y.greaterThan(1.5), cf.rgb, vec3(1))), wmix = (f, dark) => f(0).mul(wt.r).add(f(1).mul(wt.g)).add(f(2).mul(wt.b)).add(float(dark).mul(wk));
-  m.colorNode = select(isW, ent(0).mul(wt.r).add(ent(1).mul(wt.g)).add(ent(2).mul(wt.b)).add(vec3(WDARK.r, WDARK.g, WDARK.b).mul(wk)), a.rgb.mul(select(b.y.greaterThan(1.5), cf.rgb, select(b.y.greaterThan(.5), liv.rgb, vec3(1)))));
+  m.colorNode = select(isW, ent(0).mul(wt.r).add(ent(1).mul(wt.g)).add(ent(2).mul(wt.b)).add(vec3(WDARK.r, WDARK.g, WDARK.b).mul(wk)), a.rgb.mul(select(b.y.equal(2), cf.rgb, select(b.y.equal(1), liv.rgb, vec3(1)))));
   m.roughnessNode = select(isW, wmix(j => uA.element(j).w, .6), a.w); m.metalnessNode = select(isW, wmix(j => uB.element(j).x, .3), b.x); m.emissiveNode = uE.element(i).rgb;
   if (m.isMeshPhysicalNodeMaterial) { m.clearcoatNode = select(isW, wmix(j => uB.element(j).z, 0), b.z); m.clearcoatRoughnessNode = select(isW, wmix(j => uB.element(j).w, .1), b.w); } // lacquer (see coat())
-  m.maskNode = select(isW, step(.4, wt.a), float(1)); return probeLit(m); // + light probes (probefig.js)
+  m.maskNode = select(b.y.greaterThan(2.5), step(.4, wt.a), float(1)); return probeLit(m); // + light probes (probefig.js)
 }
 const WDARK = new THREE.Color(0x14161a), MT = palMat(PA, PB, PE, LIV.t);
 // one mesh's geometry in the frame `rel` (a Matrix4 from its world to the target), with pal (+ bone) attributes
@@ -1046,8 +1066,8 @@ function mergeStatic(par, skip) {
 // fender line, low black spine (the step-through), long side covers sweeping up to a small tail, silver heat-shielded
 // muffler, black chain case. v = trim: 0 spoke wheels + drum/drum, 1 spokes + front disc, 2 five-spoke mags + front disc.
 // The "Smash" side script and the front badge are pseudo-letter decals (MDec), not real lettering.
-function wheelWire(R, t, rim, drum, disc) {
-  const g = new THREE.Group(), f = tyre(g, R, t);
+function wheelWire(R, t, rim, drum, disc, width) {
+  const g = new THREE.Group(), f = tyre(g, R, t, width);
   wheelFaces(g, { rim, lip: .012, n: 16, w: .007, to: 0, r0: .045, r1: rim - .005, sc: 'B', hub: 0, hc: 'R', plates: [[-.04, drum, 'drum'], [.04, drum, 'drum'], ...(disc ? [[.05, disc, 'disc']] : [])] }, f);
   return g;
 }
@@ -1056,7 +1076,8 @@ function underbone(ct, v, sf = 0) { // sf: Rusi Surf 125 (maker's side + front p
   const rw = .285, rake = .454, headY = .9, fork = (headY - rw) / Math.cos(rake), headZ = -.62 + fork * Math.sin(rake);
   B.G = { rw, rearZ: .62, fork, rake, pivotY: .37, pivotZ: .06, swingX: 0 }; B.wheelCol = v === 2 ? 0x1c1d21 : 0xc3c8cd; B.cargo = { y: .86, z: .62 };
   B.fenderPaint = true; B.decal = MDec; B.halo = true; // halogen bulb
-  const wheel = front => v === 2 ? wheelG(.25, .035, .215, 5, .034, false, front ? .11 : 0) : wheelWire(.25, .035, .215, front ? .06 : .075, front && v ? .11 : 0);
+  const width = front => sf ? (front ? .0635 : .06985) : (front ? .070 : .080);
+  const wheel = front => v === 2 ? wheelG(.25, .035, .215, 5, .034, false, front ? .11 : 0, {}, width(front)) : wheelWire(.25, .035, .215, front ? .06 : .075, front && v ? .11 : 0, width(front));
   B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .62); ct.add(B.rearH); B.rearW = wheel(false); B.rearH.add(B.rearW);
   if (v === 2) mk(cyl(.075, .075, .08, 10), MAlu, B.rearH, 0, 0, 0, 0, 0, PI / 2);                         // rear drum on the mag
   mk(arc(.305, .33, 1.3, 2.5, .1), MK, B.rearH, 0, 0, 0);                                                   // rear hugger
@@ -1177,7 +1198,7 @@ function tmx(ct, v, m = 0) { // v: unused (the sidecar is generic now, see build
   // muffler with a silver heat shield, painted front fender, fork gaiters, square lamp in a black bikini cowl, "175" on the seat
   const bk = m === 2, rw = bk ? .295 : m ? .29 : .31, rake = .47, headY = 1.0, fZ = bk ? -.63 : m ? -.64 : -.686, fork = (headY - rw) / Math.cos(rake), headZ = fZ + fork * Math.sin(rake);
   B.G = { rw, rearZ: .62, fork, rake, pivotY: .37, pivotZ: .1, swingX: 0 }; B.wheelCol = 0xc3c8cd; B.cargo = { y: .97, z: .52 }; B.decal = MDec; B.halo = true; if (bk) B.fenderPaint = true;
-  const wheel = front => bk ? wheelWire(.255, .04, .215, .075, 0) : m ? wheelWire(.255, .035, .215, front ? .07 : .075, 0) : wheelWire(.27, .04, .23, front ? .078 : .082, 0);
+  const wheel = front => bk ? wheelWire(.255, .04, .215, .075, 0, .0762) : m ? wheelWire(.255, .035, .215, front ? .07 : .075, 0, front ? .06985 : .0762) : wheelWire(.27, .04, .23, front ? .078 : .082, 0, front ? .080 : .090);
   B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .62); ct.add(B.rearH); B.rearW = wheel(false); B.rearH.add(B.rearW);
   mk(cyl(.085, .085, .012, 10), MB, B.rearH, -.07, 0, 0, 0, 0, PI / 2);                                       // sprocket
   // swingarm (tubes) + top chain guard on the left (one mesh, stretched pivot->axle each frame)
@@ -1258,8 +1279,8 @@ const MTrim = std(0x202226, .4, .2), MStch = std(0x2a2c30, .6, .1); MTrim.userDa
 function aerox(ct) {
   const rw = .272, rake = .45, headY = .92, fZ = -.7, fork = (headY - rw) / Math.cos(rake), headZ = fZ + fork * Math.sin(rake);
   B.G = { rw, rearZ: .65, fork, rake, pivotY: .34, pivotZ: .04, swingX: -.1 }; B.wheelCol = 0x15161a; B.cargo = { y: .88, z: .55 };
-  const wheel = (t, disc) => wheelG(.215, t, .175, 5, .024, true, disc, { sx: [.045], sr: .173, sw: .005 });
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .65); ct.add(B.rearH); B.rearW = wheel(.057, .115); B.rearH.add(B.rearW);
+  const wheel = (t, disc, width) => wheelG(.215, t, .175, 5, .024, true, disc, { sx: [.045], sr: .173, sw: .005 }, width);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .65); ct.add(B.rearH); B.rearW = wheel(.057, .115, .140); B.rearH.add(B.rearW);
   mk(arc(.285, .31, 1.3, 2.6, .13), MF, B.rearH, 0, 0, 0);                                                   // rear hugger
   mk(box(.045, .065, .085), MCal, B.rearH, .09, .06, -.06);                                                      // rear caliper (2025: 230 mm rear disc)
   B.look = sp => { const red = sp.lv === 'r'; carbon(MTrim, !red, red ? 0xc81e26 : 0x202226); MStch.color.set(red ? 0xd3202b : 0x2a2c30); };
@@ -1297,7 +1318,7 @@ function aerox(ct) {
   for (const s of [-1, 1]) mk(cyl(.021, .021, .42), MC, st, s * .075, -.22, 0);
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) mk(cyl(.032, .029, .3, 8), MK, B.slider, s * .075, .15, 0);
-  B.frontW = wheel(.051, .115); B.slider.add(B.frontW);
+  B.frontW = wheel(.051, .115, .110); B.slider.add(B.frontW);
   mk(arc(.28, .305, .95 + rake, 2.6 + rake, .12), MF, B.slider, 0, 0, 0); mk(box(.045, .07, .09), MCal, B.slider, .085, .02, .06); // fender, caliper
   mk(prof([[-.2, .06], [-.1, .03], [.09, .03], [.12, .09], [.05, .14], [-.1, .15], [-.22, .1]], .52, .022), MK, st, 0, 0, 0); // handlebar cover
   mk(box(.24, .14, .008), MVis, st, 0, .21, -.17, -.5);                                                         // smoked visor
@@ -1324,7 +1345,7 @@ function aerox(ct) {
 function rouser(ct) {
   const rw = .3, rake = .46, headY = 1.03, fZ = -.7, fork = (headY - rw) / Math.cos(rake), headZ = fZ + fork * Math.sin(rake);
   B.G = { rw, rearZ: .62, fork, rake, pivotY: .4, pivotZ: .08, swingX: 0 }; B.wheelCol = 0x15161a; B.cargo = { y: 1.02, z: .6 }; B.decal = MDec; B.halo = true;
-  const wheel = front => wheelG(.262, .04, .218, 5, .024, true, front ? .12 : 0, { sx: [-.04, .04], sr: .216, sw: .005, plates: front ? [] : [[-.05, .075, 'drum']] });
+  const wheel = front => wheelG(.262, .04, .218, 5, .024, true, front ? .12 : 0, { sx: [-.04, .04], sr: .216, sw: .005, plates: front ? [] : [[-.05, .075, 'drum']] }, front ? .080 : .100);
   B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .62); ct.add(B.rearH); B.rearW = wheel(false); B.rearH.add(B.rearW);
   mk(cyl(.085, .085, .012, 10), MB, B.rearH, -.08, 0, 0, 0, 0, PI / 2);                                      // sprocket
   mk(arc(rw + .02, rw + .045, 1.0, 2.4, .12), MF, B.rearH, 0, 0, 0);                                         // rear hugger
@@ -1398,8 +1419,8 @@ function nmax(ct, v) {
   const rw = .256, fr = .242, rake = .46, headY = .9, fZ = -.7, fork = (headY - fr) / Math.cos(rake), headZ = fZ + fork * Math.sin(rake);
   B.G = { rw, rearZ: .64, fork, rake, pivotY: .32, pivotZ: .02, swingX: -.1 }; B.wheelCol = 0x141518; B.cargo = { y: .86, z: .55 }; B.decal = MDec;
   if (v) B.rimCol = 0xc9a24b;                                                                                  // Tech MAX: gold wheel appliques
-  const wheel = (t, disc) => wheelG(.2, t, .16, 5, .022, true, disc, { sx: [.045], sr: .158, sw: v ? .009 : .004 });
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .64); ct.add(B.rearH); B.rearW = wheel(.056, .115); B.rearH.add(B.rearW);
+  const wheel = (t, disc, width) => wheelG(.2, t, .16, 5, .022, true, disc, { sx: [.045], sr: .158, sw: v ? .009 : .004 }, width);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .64); ct.add(B.rearH); B.rearW = wheel(.056, .115, .130); B.rearH.add(B.rearW);
   mk(arc(.27, .295, 1.3, 2.6, .13), MF, B.rearH, 0, 0, 0);                                                    // rear hugger
   mk(box(.045, .065, .085), MCal, B.rearH, .09, .06, -.06);                                                      // rear caliper (disc on the right)
   B.swing = mk(prof([[-.5, -.07], [-.5, .07], [-.2, .11], [.42, .09], [.52, .02], [.48, -.07], [.2, -.1]], .13, .015), MG, ct, -.1, .29, .33); // unit swing (CVT case left)
@@ -1451,7 +1472,7 @@ function nmax(ct, v) {
   for (const s of [-1, 1]) mk(cyl(.02, .02, .42), MC, st, s * .075, -.24, 0);
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) mk(cyl(.031, .028, .3, 8), MK, B.slider, s * .075, .15, 0);
-  B.frontW = wheel(.042, .115); B.slider.add(B.frontW);
+  B.frontW = wheel(.042, .115, .110); B.slider.add(B.frontW);
   mk(arc(.265, .29, .95 + rake, 2.6 + rake, .12), MF, B.slider, 0, 0, 0); mk(box(.045, .07, .09), MCal, B.slider, .085, .02, .06); // fender, caliper
   mk(cyl(.05, .05, .008, 12), MAlu, B.slider, .07, 0, 0, 0, 0, PI / 2);                                         // ABS sensor ring
   mk(prof([[-.08, .03], [.06, .03], [.08, .1], [-.06, .12]], .2, .02), MK, st, 0, 0, 0);                        // bar riser cover
@@ -1483,8 +1504,8 @@ function nmax(ct, v) {
 function xmax(ct) {
   const rw = .276, fr = .274, rake = .4625, headY = .92, fZ = -.8, fork = (headY - fr) / Math.cos(rake), headZ = fZ + fork * Math.sin(rake);
   B.G = { rw, rearZ: .74, fork, rake, pivotY: .3, pivotZ: 0, swingX: -.1 }; B.wheelCol = 0x141518; B.cargo = { y: .92, z: .62 }; B.decal = MDec; B.fenderPaint = true; // big body-colour front fender
-  const wheel = (R, t, rim, disc) => wheelG(R, t, rim, 5, .016, true, disc, { sx: [.05], sr: rim - .002, sw: .004 });
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .74); ct.add(B.rearH); B.rearW = wheel(.21, .066, .17, .122); B.rearH.add(B.rearW);
+  const wheel = (R, t, rim, disc, width) => wheelG(R, t, rim, 5, .016, true, disc, { sx: [.05], sr: rim - .002, sw: .004 }, width);
+  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .74); ct.add(B.rearH); B.rearW = wheel(.21, .066, .17, .122, .140); B.rearH.add(B.rearW);
   mk(arc(.29, .315, 1.3, 2.6, .15), MF, B.rearH, 0, 0, 0);                                                     // rear hugger
   mk(box(.045, .065, .085), MCal, B.rearH, .1, .06, -.07);                                                       // rear caliper (disc on the right)
   // engine + drive
@@ -1540,7 +1561,7 @@ function xmax(ct) {
   for (const s of [-1, 1]) mk(cyl(.021, .021, .44), MC, st, s * .08, -.24, 0);
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) mk(cyl(.033, .03, .3, 8), MK, B.slider, s * .08, .15, 0);
-  B.frontW = wheel(.222, .052, .18, .133); B.slider.add(B.frontW);
+  B.frontW = wheel(.222, .052, .18, .133, .120); B.slider.add(B.frontW);
   mk(arc(.29, .315, .95 + rake, 2.6 + rake, .15), MF, B.slider, 0, 0, 0); mk(box(.045, .07, .09), MCal, B.slider, .09, .02, .06); // fender, caliper
   mk(cyl(.05, .05, .008, 12), MAlu, B.slider, .075, 0, 0, 0, 0, PI / 2);                                        // ABS sensor ring
   mk(box(.2, .05, .07), MK, st, 0, .12, 0);                                                                     // top clamp
@@ -1616,7 +1637,7 @@ export function ledTick(t) {
   }
 }
 // what the garage can change about the model's shape: a different key = buildModel() again (main.js). Colours never rebuild.
-export const shapeOf = (sp, bike) => sp ? [sp.var | 0, sp.sc && bike.sidecar ? 1 : 0, sp.tyT || 1, sp.tyW || 1, sp.tyK | 0, sp.tyS ? 1 : 0, sp.rimD | 0, sp.dscK | 0, sp.wledC ? 1 : 0, sp.mirK | 0, sp.boxK | 0, sp.glowC ? 1 : 0, sp.auxK | 0, sp.swl || 0, sp.sprC ? 1 : 0].join() : '';
+export const shapeOf = (sp, bike) => sp ? [sp.var | 0, sp.sc && bike.sidecar ? 1 : 0, sp.tyT || 1, sp.tyW || 1, sp.tyK | 0, sp.tyS ? 1 : 0, sp.rimD | 0, sp.dscK | 0, sp.wledC ? 1 : 0, sp.mirK | 0, sp.boxK | 0, sp.glowC ? 1 : 0, sp.auxK | 0, sp.swl || 0].join() : '';
 // Bolt-ons that are the same on every bike, placed from what each builder leaves behind (B.G, B.cargo, B.bar): top box on a rack
 // over the tail, LED strips under the belly, a pair of aux lamps (on the bar by the switch pods; on the fork legs of the clip-on bikes).
 function fit(ct, sp, wb) {
@@ -1643,7 +1664,7 @@ export function buildModel(bike, spec) {
   if (B.skin) { B.skin.geometry.dispose(); B.skin.skeleton.dispose(); B.skin = null; }
   B.var = spec?.var | 0;
   B.ct.clear(); B.halo = false; B.fenderPaint = false; B.decal = null; B.look = null; B.rimCol = null; B.calCol = null; B.bar = null; B.sc = 0; B.scDz = 0; B.shk = null; B.rods = null; PAL.clear(); for (const m of [MW, MRS, MC, MWF]) palIdx(m); MESH = bike.meshData || null; MODELS[bike.model](B.ct, B.var); B.kind = bike.model; if (MESH && bike.model !== 'custom') addMesh(MESH, B.ct);
-  if (sp.sprC && B.rods) for (const [a, b] of B.rods) coil(a, b);
+  if (B.rods) for (const [a, b] of B.rods) coil(a, b);
   fit(B.ct, sp, bike.chassis.wb); lampKind(sp.hlC, sp.auxC); LED.d = 1;
   if (spec?.sc && bike.sidecar) { B.sc = 1; sidecar(B.ct, bike.sidecar, bike.chassis.wb); } SC_BLOB.p.z = B.scDz; // any bike with sidecar mount data
   // swing-arm length / Engine Support (sp.swl, parts-gen swarm): the rear wheel sits further back. A chain bike's arm stretches to it
@@ -1734,7 +1755,7 @@ export function blobTick(H) {
 // cfb: body 0 paint / 1 carbon / 2 paint-tinted carbon · cff fenders · cfw wheels · cfx muffler cover · B.rimCol: a builder's stock rim tape
 export function applyLook(spec) {
   drawLivery(B.kind, '#' + new THREE.Color(spec.c).getHexString(), spec.lv || ''); MP.userData.r = spec.pfR ?? spec.rough ?? .3; MP.userData.mt = spec.pfM ?? spec.metal ?? .2; // matt paints: rougher; mirror-coated paints: metallic
-  MP.userData.cc0 = spec.pfC ?? 1; EXF = spec.exC ? [spec.exC, spec.exR ?? .3, spec.exM ?? 1] : null; MSpr.color.set(spec.sprC || 0xc21d1d); // garage Paint finish (lacquer), Pipe finish, Shock springs
+  MP.userData.cc0 = spec.pfC ?? 1; EXF = spec.exC ? [spec.exC, spec.exR ?? .3, spec.exM ?? 1] : null; MSpr.color.set(spec.sprC || 0x28282b); // garage Paint finish (lacquer), Pipe finish, Shock springs
   carbon(MP, !!spec.cfb, spec.c, spec.cfb === 2); carbon(MF, !!spec.cff, B.fenderPaint ? spec.c : 0x15161a); const wc = spec.wc || B.wheelCol; carbon(MW, !!spec.cfw, wc); // wc: paint scheme's own wheel colour
   MRS.color.set(spec.rim || B.rimCol || wc); MCov.color.set(spec.ec || 0x60656d); MFrm.color.set(spec.fc || 0x3fae2a); if (B.decal) B.decal.color.set(spec.hd || '#f1f1ec');
   MCal.color.set(spec.calC || B.calCol || 0x15161a); MLev.color.set(spec.levC || 0xd5dae0); MGrip.color.set(spec.grpC || 0x0d0d0d); MS.color.set(spec.seatC || 0x1b1b1b);
