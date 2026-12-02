@@ -685,13 +685,13 @@ function winner(ct) {
   }
   mk(prof([[-.38, .2], [-.2, .22], [-.1, .2], [-.12, .15], [-.36, .13]], .27, .01), MK, ct, 0, 0, 0);          // belly joint under the engine
   mk(prof([[.04, .77], [.34, .79], [.6, .86], [.68, .845], [.52, .71], [.3, .6], [.12, .56], [.04, .58]], .25, .02), MP, ct, 0, 0, 0); // side cowl
-  mk(taper(prof([[.56, .86], [.8, .93], [.97, .985], [.985, .955], [.86, .83], [.62, .77], [.54, .79]], .17, .02), [[.54, 1], [.98, .55]]), MP, ct, 0, 0, 0); // tail, pointed and upswept
+  mk(taper(prof([[.54, .84], [.72, .89], [.85, .913], [.86, .895], [.78, .83], [.62, .77], [.54, .79]], .17, .02), [[.54, 1], [.86, .45]]), MP, ct, 0, 0, 0); // tail, pointed and upswept
   mk(prof([[.04, .66], [.34, .7], [.4, .58], [.3, .48], [.08, .48]], .2, .01), MK, ct, 0, 0, 0);            // frame cover
   mk(prof([[.02, .775], [.06, .81], [.28, .8], [.38, .85], [.64, .905], [.69, .885], [.46, .77], [.06, .75]], .25, .025, 2), MS, ct, 0, 0, 0); // stepped seat (795 mm)
-  for (const s of [-1, 1]) { tube([s * .105, .875, .56], [s * .105, .93, .8], .015, MK, ct); tube([s * .105, .93, .8], [s * .06, .95, .88], .015, MK, ct); } // grab handles along the tail
-  mk(box(.1, .03, .04), MTail, ct, 0, .955, .97, .6);                                                         // LED tail lamp in the tip
-  mk(prof([[.84, .84], [.92, .85], [1.075, .6], [1.05, .55], [.98, .62], [.88, .74]], .1, .01), MK, ct, 0, 0, 0); // long rear fender / plate hanger
-  mk(box(.2, .12, .008), MPl, ct, 0, .66, 1.05, .55); for (const s of [-1, 1]) mk(box(.05, .028, .045), MAmb, ct, s * .11, .79, .97);
+  for (const s of [-1, 1]) { tube([s * .105, .875, .56], [s * .105, .912, .75], .015, MK, ct); tube([s * .105, .912, .75], [s * .06, .93, .84], .015, MK, ct); } // grab handles along the tail
+  mk(box(.1, .03, .04), MTail, ct, 0, .895, .85, .6);                                                         // LED tail lamp in the tip
+  mk(prof([[.74, .82], [.84, .84], [.86, .76], [1.075, .515], [1.045, .52], [.79, .72]], .1, .01), MK, ct, 0, 0, 0); // long rear fender / plate hanger
+  mk(box(.2, .12, .008), MPl, ct, 0, .615, .995, .75); for (const s of [-1, 1]) mk(box(.05, .028, .045), MAmb, ct, s * .11, .75, .90);
   // steering: fork, handlebar cover, bars
   T0 = [-.32, .95]; RK = .445;
   const tilt = new THREE.Group(); tilt.position.set(0, .95, -.32); tilt.rotation.x = .445; ct.add(tilt);
@@ -700,7 +700,8 @@ function winner(ct) {
   mk(box(.22, .03, .08), MB, st, 0, .04, 0); mk(box(.2, .025, .07), MB, st, 0, -.13, 0);                    // yokes
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -.73;
   for (const s of [-1, 1]) { mk(cyl(.029, .027, .2, 8), MFkW, B.slider, s * .08, .24, 0); mk(cyl(.027, .025, .15, 8), MK, B.slider, s * .08, .075, 0); } // fork legs (gold tops on the ABS Premium)
-  B.frontW = wheelS(.246, .042, 1.05, .204, true, .148, true); B.slider.add(B.frontW);                        // 296 mm wave disc
+  B.frontW = wheelS(.246, .042, .090, .204, true, .148, true, 'petal'); B.slider.add(B.frontW);                        // 296 mm wave disc
+  for (const s of [-1, 1]) mk(prof([[-.025, .05], [-.05, .28], [-.025, .308], [.04, .29], [.015, .065]], .008, .002), MF, B.slider, s * .072, 0, 0); // Winner X studio side: painted fender cheeks run down the fork lowers
   mk(arc(.295, .32, 1.0 + .445, 2.55 + .445, .11), MF, B.slider, 0, 0, 0);                                    // front fender (paint)
   mk(box(.05, .08, .1), MCal, B.slider, .09, .03, .08);                                                      // 2-pot caliper
   mk(profSt([[-.45, .93], [-.42, .88], [-.24, .88], [-.17, .95], [-.19, 1.0], [-.27, 1.045], [-.38, 1.0]], .22, .015), MK, st, 0, 0, 0); // black handlebar cover
@@ -715,7 +716,7 @@ function winner(ct) {
   B.buildExh = (s, cf) => {
     B.exh.clear(); const L = [.42, .38, .32][s], Rr = [.068, .054, .048][s], col = [0x17181b, 0x111111, 0x6f7fa8][s], m = cf ? MCF : xstd(col, s ? .35 : .6, s ? .8 : .25);
     tube([.04, .33, -.26], [.07, .16, -.1], .022, MB, B.exh); tube([.07, .16, -.1], [.13, .2, .3], .024, MB, B.exh);
-    const an = .4, a = [.155, .25, .3], d = [0, Math.sin(an), Math.cos(an)], at = t => a.map((v, i) => v + d[i] * t), b = at(L);
+    const an = s ? .4 : .52, a = [.155, .25, s ? .3 : .235], d = [0, Math.sin(an), Math.cos(an)], at = t => a.map((v, i) => v + d[i] * t), b = at(L);
     tube(a, b, Rr, m, B.exh, 10); tube(b, at(L + .05), Rr * .8, MB, B.exh, 8); tube(at(-.07), a, Rr * .6, MB, B.exh, 8); // can, end cap, inlet cone
     if (s === 0) {
       const Q = (t, n) => [a[2] + d[2] * t + Math.sin(an) * n, a[1] + d[1] * t - Math.cos(an) * n];
