@@ -29,8 +29,8 @@ try {
     await pg.evaluate(async id => { window.__cpm.setBike(id); await new Promise(r => setTimeout(r, 250)); }, id);
     if (opt('--var')) await pg.evaluate(async v => { const M = await import('./js/model.js'), c = window.__cpm; M.buildModel(c.ctx.bike, { var: +v }); M.applyLook(c.spec()); }, opt('--var')); // model variant (e.g. a body kit) without touching the saved build
     if (opt('--look')) await pg.evaluate(async l => { const M = await import('./js/model.js'); M.applyLook({ ...window.__cpm.spec(), ...JSON.parse(l) }); }, opt('--look'));
-    rows.push({ id, ...await pg.evaluate(() => {
-      const B = window.__cpm.B, out = { tri: 0, vert: 0, meshes: 0, draws: 0, wTri: 0, wMeshes: 0 }, wheels = new Set();
+    rows.push({ id, ...await pg.evaluate(async () => {
+      const B = window.__cpm.B, out = { palette: (await import('./js/model.js')).palUsed(), tri: 0, vert: 0, meshes: 0, draws: 0, wTri: 0, wMeshes: 0 }, wheels = new Set();
       B.frontW.traverse(o => wheels.add(o)); B.rearW.traverse(o => wheels.add(o));
       B.root.traverse(o => {
         if (!o.isMesh || !o.geometry.attributes.position) return; const g = o.geometry, n = g.index ? g.index.count / 3 : g.attributes.position.count / 3;
@@ -51,8 +51,8 @@ try {
   }
 } catch (e) { errs.push('harness: ' + e.message.split('\n')[0]); }
 if (a.includes('--json')) console.log(JSON.stringify(rows)); else {
-  console.log('bike'.padEnd(12) + 'tris'.padStart(7) + 'verts'.padStart(8) + 'meshes'.padStart(8) + 'draws'.padStart(7) + '  wheel tris/meshes');
-  for (const r of rows) console.log(r.id.padEnd(12) + String(r.tri).padStart(7) + String(r.vert).padStart(8) + String(r.meshes).padStart(8) + String(r.draws).padStart(7) + `  ${r.wTri} / ${r.wMeshes}`);
+  console.log('bike'.padEnd(12) + 'tris'.padStart(7) + 'verts'.padStart(8) + 'meshes'.padStart(8) + 'draws'.padStart(7) + '    pal  wheel tris/meshes');
+  for (const r of rows) console.log(r.id.padEnd(12) + String(r.tri).padStart(7) + String(r.vert).padStart(8) + String(r.meshes).padStart(8) + String(r.draws).padStart(7) + String(r.palette).padStart(7) + `  ${r.wTri} / ${r.wMeshes}`);
   const t = rows.reduce((s, r) => s + r.tri, 0); console.log('total'.padEnd(12) + String(t).padStart(7));
 }
 for (const e of errs) console.log('FAIL  ' + e);

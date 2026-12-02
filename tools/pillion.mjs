@@ -43,6 +43,10 @@ try {
     rows.push(await pg.evaluate(async ([id, shot]) => {
       const c = window.__cpm, THREE = await import('three'), R = await import('./js/ride.js'), sleep = ms => new Promise(r => setTimeout(r, ms));
       c.setBike(id); await sleep(400); const B = c.B, G = B.G, sp = c.ctx.spec, pil = G.pil, out = { id, fails: [] }, bad = m => out.fails.push(m);
+      if (c.ctx.bike.chassis.pil === null) {
+        if (pil || R._t.kindOf({ bike: id, parts: {} })) bad('solo-seat bike offers a passenger place');
+        return out;
+      }
       if (!pil) { bad('no B.G.pil (chassis.pil missing?)'); return out; }
       R._t.drawSeats('A', { body: B.body, kind: 'pillion', G, rider: B.rider }, [3, 0], true);
       const m = B.body.children.find(o => o.userData && o.userData.hip); if (!m) { bad('no pillion mesh was drawn'); return out; }
