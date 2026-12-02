@@ -1233,14 +1233,14 @@ function tmx(ct, v, m = 0) { // v: unused (the sidecar is generic now, see build
   // black carrier rack over the back of the seat
   const MRk = m === 1 ? MC : MK;
   if (bk) for (const s of [-1, 1]) mk(new THREE.PlaneGeometry(.13, .055), MDec, ct, s * .139, .865, .57, 0, s * PI / 2, 0); // "175" on the seat
-  const cz = bk ? .93 : m ? .98 : .8; // the Macho's chrome carrier reaches well behind the seat
+  const cz = bk ? .93 : m ? .98 : .995; // the Macho's chrome carrier reaches well behind the seat
   for (const s of [-1, 1]) { tube([s * .13, .9, .38], [s * .13, .9, cz], .012, MRk, ct); tube([s * .13, .9, .4], [s * .1, .8, .35], .012, MRk, ct); tube([s * .13, .9, cz], [s * .11, .78, cz - .1], .012, MRk, ct); }
-  for (const z of bk ? [.55, .68, .8, .93] : m ? [.55, .68, .8, .9, .98] : [.55, .68, .8]) tube([-.13, .9, z], [.13, .9, z], .01, MRk, ct);
+  for (const z of bk ? [.55, .68, .8, .93] : m ? [.55, .68, .8, .9, .98] : [.72, .86, cz]) tube([-.13, .9, z], [.13, .9, z], .01, MRk, ct);
   // steering: chrome fork with painted upper covers (Supremo) or black ones + gaiters (Macho), silver fender, small black cowl with the chrome-rimmed lamp, signals on stalks, round dials
   T0 = [headZ, headY]; RK = rake;
   const tilt = new THREE.Group(); tilt.position.set(0, headY, headZ); tilt.rotation.x = rake; ct.add(tilt);
   const st = B.steer = new THREE.Group(); tilt.add(st);
-  for (const s of [-1, 1]) { mk(cyl(.019, .019, .44), MC, st, s * .075, -.22, 0); mk(cyl(.03, .03, m ? .16 : .22), m ? MK : MP, st, s * .075, m ? -.06 : -.08, 0); if (m) for (let i = 0; i < 4; i++) mk(cyl(.031, .031, .03, 8), MR, st, s * .075, -.3 - i * .045, 0); } // stanchions + upper covers (+ Macho gaiters)
+  for (const s of [-1, 1]) { mk(cyl(.019, .019, .44), MC, st, s * .075, -.22, 0); mk(cyl(.03, .03, m ? .16 : .22), m ? MK : MP, st, s * .075, m ? -.06 : -.08, 0); mk(cyl(.025, .025, .18, 8), MR, st, s * .075, -.355, 0); for (let i = 0; i < 5; i++) mk(cyl(.031, .032, .018, 8), MR, st, s * .075, -.28 - i * .035, 0); } // stanchions + upper covers (rubber gaiters on the PH Supremo, Macho and Barako)
   mk(box(.2, .03, .07), MB, st, 0, .03, 0); mk(box(.19, .025, .06), MB, st, 0, -.14, 0);                     // yokes
   B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
   for (const s of [-1, 1]) mk(cyl(.028, .026, .3, 8), MAlu, B.slider, s * .075, .15, 0);
