@@ -745,8 +745,8 @@ function scooter(ct) {
   mk(box(.02, .15, .17), MGrl, ct, .135, .36, .12, -.35);                                               // chrome finned radiator cover (right)
   rod([.12, .33, .62], [.12, .62, .42], .014, MC); tube([.12, .38, .585], [.12, .56, .46], .03, MB, ct, 8); // rear shock
   // bodywork
-  mk(prof([[-.3, .27], [.1, .27], [.12, .33], [-.3, .33]], .32, .012), MK, ct, 0, 0, 0); mk(box(.29, .008, .4), MRib, ct, 0, .335, -.1); // floor + ribbed mat
-  mk(prof([[-.4, .31], [-.3, .27], [.24, .27], [.34, .33], [.3, .345], [-.32, .345]], .335, .012), MP, ct, 0, 0, 0); // floor side skirt (body colour, pointed front)
+  mk(prof([[-.3, .27], [.1, .27], [.12, .33], [-.3, .33]], .32, .012), MK, ct, 0, 0, 0); mk(box(.29, .008, .38), MRib, ct, 0, .338, -.09); // floor + ribbed mat
+  for (const s of [-1, 1]) mk(prof([[-.38, .31], [-.29, .235], [.22, .235], [.31, .315], [.24, .33], [-.3, .33]], .018, .004), MK, ct, s * .157, 0, 0); // Click125 studio side: black sill surrounds the recessed rubber mat
   mk(prof([[-.27, .9], [-.2, .88], [-.15, .62], [-.12, .33], [-.21, .33], [-.24, .65]], .38, .015), MK, ct, 0, 0, 0); // inner leg shield
   mk(box(.03, .04, .03), MC, ct, 0, .62, -.15);
   mk(prof([[-.38, .3], [-.33, .15], [-.22, .125], [.1, .125], [.2, .2], [.2, .29]], .2, .012), MK, ct, 0, 0, 0); // black belly under the floorboard (132 mm ground clearance)                                                               // bag hook
