@@ -20,6 +20,7 @@ textarea{height:70px;width:100%;font:11px var(--mono);padding:4px}
 #msg{color:var(--mu);white-space:nowrap}
 .rail{position:fixed;left:10px;top:56px;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--pn);border:1px solid var(--ln);border-radius:10px;z-index:4}
 .rail .btn{width:74px;justify-content:center}.rail hr{border:0;border-top:1px solid var(--ln);margin:3px 0}
+.rail{max-height:calc(100vh - 66px);overflow:auto}.rail select{width:74px;height:26px;font-size:12px}.rail .btn.on{background:#ffb02e22}
 .side{position:fixed;right:10px;top:56px;bottom:10px;width:300px;overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:10px;z-index:4;padding:4px 10px 12px}
 h2{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.08em;margin:12px 0 6px}
 #list{max-height:28vh;overflow:auto;border:1px solid var(--ln);border-radius:7px}
@@ -48,6 +49,11 @@ body.shot .bar,body.shot .rail,body.shot .side{display:none}
 </header>
 <nav class="rail">
   <button class="btn" data-v="side">1 Side</button><button class="btn" data-v="front">2 Front</button><button class="btn" data-v="top">3 Top</button><button class="btn" data-v="3d">4 3D</button>
+  <hr><button class="btn" data-g="select" title="Q: no gizmo (drag parts flat in Side / Front / Top)">Q Select</button><button class="btn" data-g="move" title="W: move gizmo. Arrows = one axis, squares = two, centre dot = the screen plane">W Move</button>
+  <button class="btn" data-g="rotate" title="E: rotate gizmo. Drag a ring">E Rotate</button><button class="btn" data-g="scale" title="R: scale gizmo. Changes the part's real sizes; centre cube = all at once">R Scale</button>
+  <button class="btn" id="bSpace" title="T: gizmo axes along the world or along the part (scale is always along the part)">World</button>
+  <select id="snapM" title="Snap for moving (sizes snap to 1 mm). Hold Shift while dragging = free"><option value="0.001">1 mm</option><option value="0.005" selected>5 mm</option><option value="0.01">1 cm</option><option value="0">free</option></select>
+  <select id="snapR" title="Rotation snap. Hold Shift while dragging = free"><option value="1">1°</option><option value="5" selected>5°</option><option value="15">15°</option><option value="0">free</option></select>
   <hr><button class="btn" data-t="box">+ Box</button><button class="btn" data-t="cyl">+ Cylinder</button><button class="btn" data-t="sph">+ Sphere</button>
   <button class="btn" data-t="prof" title="A panel from a side outline: drag its points in the Side view">+ Panel</button><button class="btn" data-t="tube">+ Tube</button><button class="btn" data-t="torus">+ Ring</button>
   <hr><button class="btn" id="bFit" title="F">Fit</button>
@@ -62,7 +68,8 @@ body.shot .bar,body.shot .rail,body.shot .side{display:none}
   <div class="f"><label>Centre z y</label><div class="v"><input id="rz" type="number" step=".01"><input id="ry" type="number" step=".01"></div></div>
   <div class="f"><label>Mirror</label><input id="rf" type="checkbox" style="justify-self:start"></div>
   <details><summary>Help</summary>
-    <p><b>Side / Front / Top</b>: drag a part to move it (snaps to 5 mm, hold <kbd>Shift</kbd> for free), drag empty space to pan, wheel to zoom. <b>3D</b>: drag to orbit, right-drag to pan.</p>
+    <p><b>Gizmo</b> on the selected part, in every view (3D too): <kbd>W</kbd> move (arrow = one axis, square = two, centre dot = screen plane), <kbd>E</kbd> rotate (rings), <kbd>R</kbd> scale (changes the part's real sizes: box w/h/d, cylinder radius / height, panel width and outline, tube length / radius; centre cube = all), <kbd>Q</kbd> no gizmo, <kbd>T</kbd> world / part axes. Snaps to the rail's settings, <kbd>Shift</kbd> = free, <kbd>Esc</kbd> or right-click while dragging cancels. The top bar shows the change as you drag. Axes: red x, green y, blue z (bike front is -z).</p>
+    <p><b>Side / Front / Top</b>: you can also drag a part's body to move it in that view, drag empty space to pan, wheel to zoom. <b>3D</b>: drag to orbit, right-drag to pan.</p>
     <p><b>Panel</b> = a side outline made solid: select it in the Side view and drag its yellow points. Double-click near an edge adds a point, right-click a point removes it.</p>
     <p><b>Mirror</b> (<kbd>M</kbd>) draws a copy on the other side (x negated): build one side of the bike, get both.</p>
     <p><b>Group</b>: what the part moves with in the game (bike: steer = turns with the bars, slider = fork lowers, rear = rear wheel hub).</p>
@@ -75,7 +82,7 @@ body.shot .bar,body.shot .rail,body.shot .side{display:none}
 import * as THREE from 'three';
 import { TYPES, DEF, MATS, GROUPS, FRAME, blank, buildMdl, mdlProblems, fmt } from '../js/mdl.js';
 
-const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), D = Math.PI / 180, SNAP = .005;
+const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), D = Math.PI / 180;
 const cv = $('cv'), R = new THREE.WebGPURenderer({ canvas: cv, antialias: true, forceWebGL: true }); await R.init();
 R.setPixelRatio(Math.min(2, devicePixelRatio));
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3038);
@@ -106,7 +113,7 @@ function rebuild() {
   helpers.clear(); handles = [];
   if (sel >= 0) mdl.root.traverse(o => { if (o.isMesh && o.userData.part === P()) { const h = new THREE.BoxHelper(o, 0xffb02e); h.material.depthTest = false; h.renderOrder = 9; helpers.add(h); } });
   const q = P(); if (q?.t === 'prof' && view === 'side') q.pts.forEach((pt, i) => { const h = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false })); h.renderOrder = 10; h.userData.pt = i; h.position.set((q.p?.[0] || 0) + 1, pt[1] + (q.p?.[1] || 0), pt[0] + (q.p?.[2] || 0)); helpers.add(h); handles.push(h); });
-  drawGuides(); if (!Q.has('shot')) list();
+  gzF = P() ? frameOf(inst(P())) : null; drawGuides(); if (!Q.has('shot')) list();
 }
 function circle(r, n = 40) { const a = []; for (let i = 0; i <= n; i++) a.push(new THREE.Vector3(0, Math.sin(i / n * 2 * Math.PI) * r, Math.cos(i / n * 2 * Math.PI) * r)); return new THREE.BufferGeometry().setFromPoints(a); }
 function line(pts, c) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), lineM(c)); l.renderOrder = 5; guides.add(l); return l; }
@@ -165,7 +172,7 @@ function setField(t, live) {
 for (const id of ['props', 'frame']) { $(id).addEventListener('input', e => setField(e.target, true)); $(id).addEventListener('change', e => setField(e.target, false)); }
 
 /* ---------- part operations ---------- */
-function pick(i) { sel = i; rebuild(); panels(); }
+function pick(i, mi = false) { sel = i; selMir = mi; rebuild(); panels(); }
 function add(t) {
   const f = M.frame, c = M.kind === 'bike' ? [0, .6, f.rearZ - f.wb / 2] : [0, .5, 0], q = { t, s: [...DEF[t]], p: c, m: t === 'torus' ? 'rubber' : M.kind === 'prop' ? 'metal' : 'paint' };
   if (t === 'prof') { q.p = [0, 0, 0]; q.pts = [[c[2] - .2, c[1] - .1], [c[2] + .2, c[1] - .1], [c[2] + .15, c[1] + .1], [c[2] - .15, c[1] + .1]]; }
@@ -201,29 +208,32 @@ const toV = (x, y) => [V.cx + (x - innerWidth / 2) * 2 * V.zh / innerHeight, V.c
 const ray = new THREE.Raycaster(); let drag = null;
 function hit(e, objs) { ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam()); return ray.intersectObjects(objs, false)[0]; }
 const meshes = () => { const a = []; mdl.root.traverse(o => o.isMesh && a.push(o)); return a; };
-cv.addEventListener('contextmenu', e => { e.preventDefault(); const h = handles.length && hit(e, handles); if (h && P().pts.length > 3) { P().pts.splice(h.object.userData.pt, 1); commit(); rebuild(); panels(); } });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (drag?.h) return gizCancel(); const h = handles.length && hit(e, handles); if (h && P().pts.length > 3) { P().pts.splice(h.object.userData.pt, 1); commit(); rebuild(); panels(); } });
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); const o = view !== '3d', st = { x: e.clientX, y: e.clientY, v: o && toV(e.clientX, e.clientY), moved: false };
+  const gp = new THREE.Vector3(), g = e.button === 0 && gizHit(e, gp); if (g) return gizStart(e, g, st, gp);
   const h = o && e.button === 0 && handles.length && hit(e, handles);
   if (h) { drag = { ...st, pt: h.object.userData.pt, p0: [...P().pts[h.object.userData.pt]] }; return; }
   const m = e.button === 0 && hit(e, meshes());
-  if (m) { const i = M.parts.indexOf(m.object.userData.part); if (i !== sel) pick(i); if (o) { drag = { ...st, part: JSON.stringify(P()), mir: m.object.userData.mir }; return; } }
+  if (m) { const i = M.parts.indexOf(m.object.userData.part), mi = !!m.object.userData.mir; if (i !== sel || mi !== selMir) pick(i, mi); if (o) { drag = { ...st, part: JSON.stringify(P()), mir: m.object.userData.mir }; return; } }
   drag = { ...st, cam: e.button === 0 && !e.shiftKey && !o ? 'orbit' : 'pan', O: { ...O, t: O.t.clone() }, V: { ...V }, click: !m };
 });
 cv.addEventListener('pointermove', e => {
-  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; if (!drag.moved) return;
+  if (!drag) { if (e.pointerType === 'mouse') { const h = gizHit(e); if (h !== hov) { hov = h; cv.style.cursor = h ? 'grab' : ''; } } return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; if (!drag.moved) return;
+  if (drag.h) return gizDrag(e);
   if (drag.cam === 'orbit') { O.az = drag.O.az - dx * .008; O.el = Math.max(-1.4, Math.min(1.4, drag.O.el + dy * .008)); return; }
   if (drag.cam === 'pan') {
     if (view !== '3d') { V.cx = drag.V.cx - dx * 2 * V.zh / innerHeight; V.cy = drag.V.cy + dy * 2 * V.zh / innerHeight; return; }
     const k = O.d / innerHeight, r = new THREE.Vector3().setFromMatrixColumn(pc.matrixWorld, 0), u = new THREE.Vector3().setFromMatrixColumn(pc.matrixWorld, 1);
     O.t.copy(drag.O.t).addScaledVector(r, -dx * k).addScaledVector(u, dy * k); return;
   }
-  const W = VIEWS[view], v = toV(e.clientX, e.clientY), sn = x => e.shiftKey ? x : Math.round(x / SNAP) * SNAP, dh = sn(v[0] - drag.v[0]), dv = sn(v[1] - drag.v[1]);
+  const W = VIEWS[view], v = toV(e.clientX, e.clientY), sn = x => e.shiftKey || !snapM ? x : Math.round(x / snapM) * snapM, dh = sn(v[0] - drag.v[0]), dv = sn(v[1] - drag.v[1]);
   if (drag.pt !== undefined) { P().pts[drag.pt] = [drag.p0[0] + dh * W.h[1], drag.p0[1] + dv]; rebuild(); return; } // side view only: h = -z
   const q = P(), d = [0, 0, 0]; Object.assign(q, JSON.parse(drag.part)); d[W.h[0]] = dh * W.h[1]; d[W.v[0]] = dv * W.v[1]; if (drag.mir) d[0] = -d[0];
   if (q.t === 'prof') { d[0] && move(q, [d[0], 0, 0]); q.pts = q.pts.map(([z, y]) => [z + d[2], y + d[1]]); } else move(q, d); rebuild();
 });
-cv.addEventListener('pointerup', () => { if (drag && (drag.pt !== undefined || drag.part) && drag.moved) { commit(); panels(); } else if (drag?.click && !drag.moved && sel >= 0) pick(-1); drag = null; });
+cv.addEventListener('pointerup', () => { if (drag?.h) cv.style.cursor = hov ? 'grab' : ''; if (drag && (drag.pt !== undefined || drag.part || drag.h) && drag.moved) { commit(); panels(); } else if (drag?.click && !drag.moved && sel >= 0) pick(-1); drag = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); const k = Math.exp(e.deltaY * .0012); if (view === '3d') O.d = Math.max(.2, O.d * k); else V.zh = Math.max(.03, V.zh * k); }, { passive: false });
 cv.addEventListener('dblclick', e => {
   const q = P(); if (q?.t !== 'prof' || view !== 'side') return; const [h, v] = toV(e.clientX, e.clientY), z = -h - (q.p?.[2] || 0), y = v - (q.p?.[1] || 0);
@@ -232,6 +242,9 @@ cv.addEventListener('dblclick', e => {
 });
 addEventListener('keydown', e => {
   if (e.target.matches('input,textarea,select')) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (drag?.h) { if (k === 'escape') gizCancel(); return; }
+  if (!c && !e.altKey && 'qwer'.includes(k) && k) { setGiz({ q: 'select', w: 'move', e: 'rotate', r: 'scale' }[k]); return; }
+  if (!c && k === 't') { $('bSpace').click(); return; }
   if (c && k === 'z') { e.preventDefault(); undo(e.shiftKey ? 1 : -1); } else if (c && k === 'y') { e.preventDefault(); undo(1); }
   else if (c && k === 's') { e.preventDefault(); save(); } else if (c && k === 'd') { e.preventDefault(); dup(); }
   else if (k === 'delete' || k === 'backspace') del(); else if (k === 'escape') pick(-1); else if (k === 'f') fit();
@@ -242,6 +255,130 @@ addEventListener('keydown', e => {
     d[W.h[0]] = hv[0] * W.h[1]; d[W.v[0]] = hv[1] * W.v[1]; const q = P(); if (q.t === 'prof') { move(q, [d[0], 0, 0]); q.pts = q.pts.map(([z, y]) => [z + d[2], y + d[1]]); } else move(q, d); commit(); rebuild(); panels();
   }
 });
+
+/* ---------- gizmo: move / rotate / scale handles on the selected part (writes p, r, s, b, pts like the fields do) ---------- */
+const V3 = THREE.Vector3, X3 = [new V3(1, 0, 0), new V3(0, 1, 0), new V3(0, 0, 1)], AX = 'xyz', GC = [0xff4d5e, 0x5fd38d, 0x4d9bff], HOV = 0xffd23a;
+let gmode = 'move', gspace = 'world', snapM = .005, snapR = 5, selMir = false, gzF = null, hov = null;
+const gz = new THREE.Group(), GH = []; gz.visible = false; scene.add(gz);
+const gmat = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, depthTest: false, depthWrite: false, transparent: true, opacity: o, side: THREE.DoubleSide, toneMapped: false });
+const INV = new THREE.MeshBasicMaterial({ visible: false });
+function gh(mode, type, i, col, vis, pick) { // one handle: what is drawn + a fatter invisible shape that catches the mouse
+  const g = new THREE.Group(), h = { mode, type, i, col, g, vis }; for (const m of vis) { m.renderOrder = 20; g.add(m); } pick.material = INV; pick.userData.h = h; h.pick = pick; g.add(pick); gz.add(g); GH.push(h);
+}
+const along = (geo, i) => i === 0 ? geo.rotateZ(-Math.PI / 2) : i === 2 ? geo.rotateX(Math.PI / 2) : geo; // built along +y, turned to axis i
+const ringG = (geo, i) => i === 0 ? geo.rotateY(Math.PI / 2) : i === 1 ? geo.rotateX(Math.PI / 2) : geo;     // torus around axis i
+const sqG = i => { const g = new THREE.PlaneGeometry(.2, .2), o = [.32, .32, .32]; o[i] = 0; if (i === 0) g.rotateY(Math.PI / 2); if (i === 1) g.rotateX(-Math.PI / 2); return g.translate(...o); };
+const shaft = (i, c) => new THREE.Mesh(along(new THREE.CylinderGeometry(.012, .012, .72, 6).translate(0, .5, 0), i), gmat(c));
+for (let i = 0; i < 3; i++) {
+  const c = GC[i];
+  gh('move', 'axis', i, c, [shaft(i, c), new THREE.Mesh(along(new THREE.ConeGeometry(.055, .18, 12).translate(0, .95, 0), i), gmat(c))], new THREE.Mesh(along(new THREE.CylinderGeometry(.08, .08, 1, 6).translate(0, .55, 0), i)));
+  gh('move', 'plane', i, c, [new THREE.Mesh(sqG(i), gmat(c, .4))], new THREE.Mesh(sqG(i)));
+  gh('rotate', 'ring', i, c, [new THREE.Mesh(ringG(new THREE.TorusGeometry(.85, .013, 6, 72), i), gmat(c))], new THREE.Mesh(ringG(new THREE.TorusGeometry(.85, .07, 6, 48), i)));
+  gh('scale', 'axis', i, c, [shaft(i, c), new THREE.Mesh(along(new THREE.BoxGeometry(.1, .1, .1).translate(0, .92, 0), i), gmat(c))], new THREE.Mesh(along(new THREE.CylinderGeometry(.08, .08, 1, 6).translate(0, .55, 0), i)));
+}
+gh('move', 'view', 0, 0xe6ecf2, [new THREE.Mesh(new THREE.SphereGeometry(.055, 12, 8), gmat(0xe6ecf2))], new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6)));
+gh('scale', 'view', 0, 0xe6ecf2, [new THREE.Mesh(new THREE.BoxGeometry(.13, .13, .13), gmat(0xe6ecf2))], new THREE.Mesh(new THREE.BoxGeometry(.22, .22, .22)));
+
+// the selected copy as drawn: a mirrored copy is the part with x (and y / z rotations) negated, see expand() in mdl.js
+const mir = q => { const o = JSON.parse(JSON.stringify(q)); if (o.p) o.p[0] = -o.p[0]; if (o.r) { o.r[1] = -o.r[1]; o.r[2] = -o.r[2]; } if (o.b) o.b[0] = -o.b[0]; return o; };
+const inst = q => selMir && q.x ? mir(q) : JSON.parse(JSON.stringify(q));
+const rotd = q => !!q.r?.some(v => v), ptsC = pts => { const z = pts.map(p => p[0]), y = pts.map(p => p[1]); return [(Math.min(...z) + Math.max(...z)) / 2, (Math.min(...y) + Math.max(...y)) / 2]; };
+function frameOf(q) { // pivot (world) + orientation of a part
+  const p = new V3(...(q.p || [0, 0, 0]));
+  if (q.t === 'tube') { const b = new V3(...q.b), d = b.clone().sub(p); return { c: p.clone().add(b).multiplyScalar(.5), q: new THREE.Quaternion().setFromUnitVectors(X3[1], d.lengthSq() ? d.normalize() : X3[1]) }; }
+  const r = q.r || [0, 0, 0], Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] * D, r[1] * D, r[2] * D));
+  if (q.t === 'prof') { const [cz, cy] = ptsC(q.pts); return { c: new V3(0, cy, cz).applyQuaternion(Q).add(p), q: Q }; }
+  return { c: p, q: Q };
+}
+function opMove(q, d) { if (q.t === 'prof' && !rotd(q)) { (q.p ||= [0, 0, 0])[0] += d.x; q.pts = q.pts.map(([z, y]) => [z + d.z, y + d.y]); } else move(q, [d.x, d.y, d.z]); }
+function opRot(q, A, a, c) {
+  if (!a) return; const R = new THREE.Quaternion().setFromAxisAngle(A, a), about = v => new V3(...v).sub(c).applyQuaternion(R).add(c).toArray();
+  if (q.t === 'tube') { q.p = about(q.p || [0, 0, 0]); q.b = about(q.b); return; }
+  if (q.t === 'prof' && !rotd(q) && Math.abs(A.x) > .9999) { // a side panel turned in the side view: turn its outline (keeps the point handles right)
+    const p = q.p || [0, 0, 0], cz = c.z - p[2], cy = c.y - p[1], s = Math.sin(a * Math.sign(A.x)), k = Math.cos(a);
+    q.pts = q.pts.map(([z, y]) => { const dz = z - cz, dy = y - cy; return [cz + dy * s + dz * k, cy + dy * k - dz * s]; }); return;
+  }
+  const r = q.r || [0, 0, 0], e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] * D, r[1] * D, r[2] * D)).premultiply(R));
+  q.r = [e.x / D, e.y / D, e.z / D].map(v => Math.abs(v) < 1e-9 ? 0 : v); q.p = about(q.p || [0, 0, 0]);
+}
+function opScale(q, f, u, sn) { // f = factor along the part's own x y z; u = all at once
+  const s = TYPES[q.t].map((_, i) => q.s?.[i] ?? DEF[q.t][i]), z = v => v ? Math.max(.001, sn ? Math.round(v / sn) * sn : v) : 0, [fx, fy, fz] = f, rad = fx !== 1 ? fx : fz, ring = fy !== 1 ? fy : fz;
+  if (q.t === 'box') { s[0] = z(s[0] * fx); s[1] = z(s[1] * fy); s[2] = z(s[2] * fz); }
+  else if (q.t === 'cyl') { s[0] = z(s[0] * rad); s[1] = z(s[1] * rad); s[2] = z(s[2] * fy); }
+  else if (q.t === 'sph') { s[0] = z(s[0] * (u ? fx : rad)); if (!u && fy !== 1) s[1] = Math.max(.01, +(s[1] * fy).toFixed(3)); }
+  else if (q.t === 'torus') { s[0] = z(s[0] * (u ? fx : ring)); s[1] = z(s[1] * fx); }
+  else if (q.t === 'tube') { s[0] = z(s[0] * rad); if (fy !== 1) { const c = new V3(...(q.p || [0, 0, 0])).add(new V3(...q.b)).multiplyScalar(.5), k = v => new V3(...v).sub(c).multiplyScalar(fy).add(c).toArray(); q.p = k(q.p || [0, 0, 0]); q.b = k(q.b); } }
+  else if (q.t === 'prof') { s[0] = z(s[0] * fx); const [cz, cy] = ptsC(q.pts); q.pts = q.pts.map(([pz, py]) => [cz + (pz - cz) * fz, cy + (py - cy) * fy]); }
+  q.s = s;
+}
+const sgn = (v, n = 3) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(n);
+function sizeTxt(q) { // what the part measures now: its own sizes, or for a panel / tube what it spans
+  if (q.t === 'prof') { const z = q.pts.map(p => p[0]), y = q.pts.map(p => p[1]); return `width ${(q.s?.[0] ?? DEF.prof[0]).toFixed(3)}  length ${(Math.max(...z) - Math.min(...z)).toFixed(3)}  height ${(Math.max(...y) - Math.min(...y)).toFixed(3)} m`; }
+  const s = TYPES[q.t].map((_, i) => q.s?.[i] ?? DEF[q.t][i]); let t = TYPES[q.t].map((n, i) => `${n} ${+s[i].toFixed(4)}`).join('  ');
+  if (q.t === 'tube') t += `  length ${new V3(...(q.p || [0, 0, 0])).distanceTo(new V3(...q.b)).toFixed(3)}`; return t + ' m';
+}
+const gq = () => gmode === 'scale' || gspace === 'local' ? gzF.q : new THREE.Quaternion();
+const viewDir = c => view === '3d' ? c.clone().sub(pc.position).normalize() : new V3(...VIEWS[view].dir);
+function gizmoTick() { // place, size (constant on screen) and show the handles that make sense from this side
+  gz.visible = !!(P() && gzF) && gmode !== 'select'; if (!gz.visible) return;
+  cam(); gz.position.copy(gzF.c); gz.quaternion.copy(gq());
+  const wpp = view === '3d' ? pc.position.distanceTo(gzF.c) * 2 * Math.tan(pc.fov * D / 2) / innerHeight : 2 * V.zh / innerHeight; gz.scale.setScalar(wpp * 110);
+  const vd = viewDir(gzF.c);
+  for (const h of GH) {
+    let on = h.mode === gmode; if (on && h.type !== 'view') { const d = Math.abs(X3[h.i].clone().applyQuaternion(gz.quaternion).dot(vd)); on = h.type === 'axis' ? d < .96 : h.type === 'ring' ? d > .12 : d > .2; }
+    h.g.visible = on; const c = drag?.h === h || (!drag && hov === h) ? HOV : h.col; for (const m of h.vis) m.material.color.setHex(c);
+  }
+  gz.updateMatrixWorld(true);
+}
+const rayAt = e => { ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam()); return ray.ray; };
+function gizHit(e, at) { gizmoTick(); if (!gz.visible) return null; const r = hit(e, GH.filter(h => h.g.visible).map(h => h.pick)); if (r && at) at.copy(r.point); return r?.object.userData.h || null; }
+const toPx = p => { const v = p.clone().project(cam()); return new THREE.Vector2((v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight); };
+function axisT(R, c, A) { const w = c.clone().sub(R.origin), b = A.dot(R.direction), den = 1 - b * b; return den < 1e-6 ? null : (b * R.direction.dot(w) - A.dot(w)) / den; }
+function planeHit(R, c, N) { const den = N.dot(R.direction); if (Math.abs(den) < 1e-6) return null; return R.origin.clone().addScaledVector(R.direction, N.dot(c.clone().sub(R.origin)) / den); }
+function gizStart(e, h, st, gp) {
+  const F = { c: gzF.c.clone(), q: gzF.q.clone() }, Q0 = gz.quaternion.clone(), R = rayAt(e), d = { ...st, h, F, Q0, orig: JSON.stringify(P()), q0: JSON.stringify(inst(P())), mirI: selMir && !!P().x };
+  if (h.type === 'axis' || h.type === 'ring') d.A = X3[h.i].clone().applyQuaternion(Q0);
+  if (h.type === 'axis') { d.t0 = axisT(R, F.c, d.A); d.L = gz.scale.x * .92; }
+  if (h.type === 'plane') d.N = X3[h.i].clone().applyQuaternion(Q0); else if (h.type === 'view') d.N = viewDir(F.c);
+  if (d.N) d.hit0 = planeHit(R, F.c, d.N);
+  if (h.type === 'ring') { // facing you: the angle follows the cursor round the ring; more edge-on: drag along the ring's tangent where you grabbed it
+    const p = Math.abs(d.A.dot(viewDir(F.c))) > .35 && planeHit(R, F.c, d.A); d.v0 = p ? p.sub(F.c) : null; d.acc = 0; d.prev = 0;
+    if (!d.v0) { const r = gp.clone().sub(F.c), t = new V3().crossVectors(d.A, r).normalize().multiplyScalar(gz.scale.x * .85), a = toPx(gp), b = toPx(gp.clone().add(t)); d.tan = b.sub(a); }
+  }
+  drag = d; cv.style.cursor = 'grabbing';
+}
+function gizDrag(e) {
+  const d = drag, h = d.h, R = rayAt(e), free = e.shiftKey, sm = free ? 0 : snapM, sn = (x, s) => s ? Math.round(x / s) * s : x, m = JSON.parse(d.q0); let txt = '';
+  if (h.mode === 'move') {
+    const D3 = new V3();
+    if (h.type === 'axis') { const t = axisT(R, d.F.c, d.A); if (t == null || d.t0 == null) return; const k = sn(t - d.t0, sm); D3.copy(d.A).multiplyScalar(k); txt = `move ${AX[h.i]} ${sgn(k)} m`; }
+    else {
+      const p = planeHit(R, d.F.c, d.N); if (!p || !d.hit0) return; D3.subVectors(p, d.hit0);
+      if (sm) { const o = new V3(); for (let i = 0; i < 3; i++) { const a = X3[i].clone().applyQuaternion(d.Q0); o.addScaledVector(a, sn(D3.dot(a), sm)); } D3.copy(o); }
+      txt = 'move ' + [0, 1, 2].map(i => AX[i] + ' ' + sgn(D3.getComponent(i))).join('  ') + ' m';
+    }
+    opMove(m, D3); const c = frameOf(m).c; txt += `   → centre ${c.x.toFixed(3)} ${c.y.toFixed(3)} ${c.z.toFixed(3)}`;
+  } else if (h.mode === 'rotate') {
+    let a = d.acc;
+    if (d.v0) { const p = Math.abs(d.A.dot(R.direction)) > .08 && planeHit(R, d.F.c, d.A); if (p) { const v = p.sub(d.F.c), ang = Math.atan2(d.A.dot(new V3().crossVectors(d.v0, v)), d.v0.dot(v)); let dd = ang - d.prev; dd -= Math.round(dd / (2 * Math.PI)) * 2 * Math.PI; d.acc += dd; d.prev = ang; a = d.acc; } }
+    else { const L = d.tan.lengthSq(); a = L > 4 ? ((e.clientX - d.x) * d.tan.x + (e.clientY - d.y) * d.tan.y) / L : ((e.clientX - d.x) - (e.clientY - d.y)) * .01; } // one ring radius of drag along the tangent = 1 rad
+    const deg = sn(a / D, free ? 0 : snapR); opRot(m, d.A, deg * D, d.F.c); txt = `rotate ${sgn(deg, 1)}° about ${AX[h.i]}` + (m.r ? `   → rot ${m.r.map(v => v.toFixed(1)).join(' ')}°` : '');
+  } else {
+    const f = [1, 1, 1], u = h.type === 'view';
+    if (u) f.fill(Math.exp(((e.clientX - d.x) - (e.clientY - d.y)) * .005));
+    else { const t = axisT(R, d.F.c, d.A); if (t == null || d.t0 == null) return; f[h.i] = Math.max(.02, 1 + (t - d.t0) / d.L); }
+    opScale(m, f, u, free || !snapM ? 0 : .001); txt = sizeTxt(m);
+  }
+  M.parts[sel] = d.mirI ? mir(m) : m; rebuild(); say(txt);
+}
+function gizCancel() { M.parts[sel] = JSON.parse(drag.orig); drag = null; cv.style.cursor = ''; rebuild(); panels(); say('cancelled'); }
+function setGiz(m) { gmode = m; document.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === m)); $('bSpace').textContent = gspace === 'local' ? 'Local' : 'World'; try { localStorage.mmGiz = JSON.stringify({ gmode, gspace, snapM, snapR }); } catch {} }
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => setGiz(b.dataset.g));
+$('bSpace').onclick = () => { gspace = gspace === 'local' ? 'world' : 'local'; setGiz(gmode); };
+$('snapM').onchange = e => { snapM = +e.target.value; setGiz(gmode); }; $('snapR').onchange = e => { snapR = +e.target.value; setGiz(gmode); };
+try { const g = JSON.parse(localStorage.mmGiz || 'null'); if (g) { ({ gmode, gspace, snapM, snapR } = { gmode, gspace, snapM, snapR, ...g }); $('snapM').value = String(snapM); $('snapR').value = String(snapR); if ($('snapM').selectedIndex < 0) $('snapM').value = '0.005'; } } catch {}
+setGiz(gmode);
+if (Q.has('debug')) window.MM = { get M() { return M; }, get sel() { return sel; }, gz, GH, cam, tick: gizmoTick }; // browser tests: where the handles are
 
 /* ---------- files ---------- */
 async function index() { try { const ids = await (await fetch('../data/models/index.json', { cache: 'no-store' })).json(); $('open').innerHTML = '<option value="">Open…</option>' + ids.map(i => `<option>${i}</option>`).join(''); } catch {} }
@@ -267,7 +404,7 @@ index(); setView(Q.get('shot') === 'q' ? '3d' : Q.get('shot') || Q.get('view') |
 if (Q.has('shot')) { // tools/mdl.mjs: just the model from one side, then report
   document.body.classList.add('shot'); grid.visible = Q.has('grid'); guides.visible = Q.has('guides'); O.az = .75; O.el = .3; fit(); const b = new THREE.Box3().setFromObject(mdl.root), s = b.getSize(new THREE.Vector3()); let tris = 0; mdl.root.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
   R.render(scene, cam()); await new Promise(r => requestAnimationFrame(r)); R.render(scene, cam()); window.READY = { tris, size: [s.z, s.x, s.y].map(v => +v.toFixed(3)), parts: M.parts.length };
-} else R.setAnimationLoop(() => { for (const h of handles) h.scale.setScalar((view === '3d' ? O.d * .4 : V.zh) * .018); R.render(scene, cam()); });
+} else R.setAnimationLoop(() => { gizmoTick(); for (const h of handles) h.scale.setScalar((view === '3d' ? O.d * .4 : V.zh) * .018); R.render(scene, cam()); });
 </script>
 </body>
 </html>
