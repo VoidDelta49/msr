@@ -1,3 +1,4 @@
+import { createBikeParts } from './bike-parts.js';
 // Bike 3D models. Each builder fills the same handles (B.rearH, B.swing, B.steer, B.slider, B.thrG, levers,
 // B.rider, B.cam, B.exh) and sets B.G, the geometry the animation in main.js reads.
 // The wheel atlas also carries a helical alpha mask for eight-sided shock sleeves (palette mode 4).
@@ -247,16 +248,16 @@ function drawLivery(kind, paint, lv = '') {
       const c = lv === 'cop' ? '#c8742f' : lv === 'yel' ? '#f2c500' : '#c01c24';                            // 2026 EU black: bright yellow accent
       line(c, .02, 900, 345, 1047, 354, 1080, 378, 866, 462); line(c, .016, 714, 606, 833, 640); line(c, .016, 250, 272, 380, 296, 402, 330);
     }
-  } else if (kind === 'h2') { // Ninja H2 (reference photos): dark tank top and upper nose, dark tail underside and lower side-wing fins over the
-    // mirror body; lime pinstripes along the wing and tail edges (gloss black scheme: green lines only, matte/carbon: dark upper cowl)
-    const Gr = '#3fae2a', D = lv === 'k' ? '#2a2d33' : K;
-    poly(D, .22, .84, .05, .9, -.12, .925, -.3, .875, -.34, .9, -.34, 1.3, .22, 1.3);                                 // tank top
-    poly(D, -.38, .9, -.55, .9, -.7, .86, -.9, .79, -.9, 1.3, -.38, 1.3);                                              // nose upper
-    poly(D, .3, .66, .56, .74, .72, .84, .93, .95, 1.1, .95, 1.1, .5, .3, .5);                                         // tail underside
-    poly(D, -.86, .7, -.62, .64, -.5, .53, -.44, .36, -.55, .36, -.9, .6);                                             // lower wing
-    poly(Gr, -.86, .735, -.6, .77, -.36, .835, -.36, .825, -.6, .76, -.86, .725);                                      // wing edge line
-    poly(Gr, .32, .675, .56, .75, .72, .85, .93, .96, .93, .95, .72, .84, .56, .74, .32, .665);                        // tail line
-    if (lv === 'k') poly(Gr, .2, .835, .05, .895, -.12, .92, -.3, .87, -.3, .86, -.12, .91, .05, .885, .2, .825);       // tank line
+  } else if (kind === 'h2') {
+    // The studio bike has a silver crown and a dark tank base. Keep the shoulder
+    // and the long radiator blade in the selected body finish.
+    const trim = lv === 'k' ? '#33383c' : '#22262c', green = '#528b37';
+    poly(trim, -.35,.79, -.23,.83, -.07,.872, .075,.862, .15,.819, .15,.76, -.35,.76);
+    poly(trim, .34,.74, .57,.82, .82,.924, .84,.922, .65,.80, .39,.706);
+    poly(trim, -.87,.825, -.759,.893, -.634,.938, -.63,.929, -.761,.877, -.87,.818);
+    poly(green, -.864,.847, -.744,.911, -.656,.944, -.664,.938, -.75,.9, -.864,.842);
+    if (lv === 'c') poly(trim, -.854,.868, -.696,.982, -.602,.988, -.665,.951);
+    if (lv === 'k') poly(green, -.27,.875, -.09,.916, .068,.898, .097,.879, .062,.89, -.09,.908, -.27,.869);
   } else if (kind === 'sniper') { // Sniper 155R (reference photos): a silver / white block slash along the front cowl and a short bar on the side
     // panel (shapes only, no lettering), black leading edge on the side panel, a long slash on the side cowl, black seam under the tail
     const W = lv === 'c' ? '#16b3cc' : '#eef2f6', Sv = lv === 'c' ? '#7d8a96' : '#a9b4c0';
@@ -950,92 +951,83 @@ function supersport(ct) {
 }
 
 /* ---------- hyperbike (Kawasaki Ninja H2) ---------- */
-// Traced in metres off a side photo (rear axle z .73, front axle z -.725, 1,455 mm wheelbase, 24.5° rake). Mirror-chrome body over a
-// green steel trellis frame, open-sided engine with the supercharger housing and its ram-air duct on the left, single-sided swingarm
-// (left, chain outboard), 5 split-spoke wheels with green rim tape, twin 330 mm discs, big silencer on the right. No belly pan.
-// v = 1: H2R-style track kit (taller screen, carbon side wings, no mirrors / signals / plate, open megaphone).
+// Body panels and their frame datums live in the Model Maker file data/models/ninjah2.json.
 // cone from a (radius r0) to b (radius r1)
 function cone(a, b, r0, r1, m, par, seg = 8) {
   const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), L = D.length(), o = mk(cyl(r1, r0, L, seg), m, par, 0, 0, 0);
   o.position.copy(A).addScaledVector(D, .5); o.quaternion.setFromUnitVectors(UP, D.normalize()); return o;
 }
 const MFrm = std(0x3fae2a, .36, .45); MFrm.userData.cc = .9; MFrm.userData.ccr = .07;
-function h2(ct, v) {
-  const rw = .326, rake = .4276, headY = .92, fz = -.725, fy = .30, fork = (headY - fy) / Math.cos(rake), headZ = fz + fork * Math.sin(rake), R = v === 1;
-  B.G = { rw, rearZ: .73, fork, rake, pivotY: .46, pivotZ: .14, swingX: 0 }; B.wheelCol = 0x15161a; B.cargo = { y: .9, z: .62 }; B.fenderPaint = false; B.calCol = 0xb9bec4;
-  // rear: wheel (disc + caliper on the right), sprocket and the single-sided hub carrier on the left, hugger
-  B.rearH = new THREE.Group(); B.rearH.position.set(0, rw, .73); ct.add(B.rearH); B.rearW = wheelS(.274, .052, .200, .216, false, .125); B.rearH.add(B.rearW);
-  mk(cyl(.1, .1, .012, 12), MB, B.rearH, -.17, 0, 0, 0, 0, PI / 2); mk(cyl(.07, .06, .07, 10), MAlu, B.rearH, -.135, 0, 0, 0, 0, PI / 2);
-  mk(box(.03, .07, .08), MCal, B.rearH, .1, -.1, -.05); mk(arc(.345, .36, 1.5, 2.4, .2), MK, B.rearH, 0, 0, 0);
-  // single-sided cast swingarm on the left + chain outboard of it (unit length, stretched pivot -> axle each frame)
-  B.swing = mk(mergeGeometries([box(.07, .12, 1).translate(-.135, 0, 0), box(.27, .08, .08).translate(-.02, 0, -.44),
-    box(.012, .012, 1).translate(-.172, .05, 0), box(.012, .012, 1).translate(-.172, -.045, 0)]), MAlu, ct, 0, .4, .5);
-  // engine: forward-tilted block, cam cover, covers; supercharger housing + ram-air duct (left), radiator
-  mk(prof([[.15, .45], [.13, .27], [.06, .19], [-.12, .17], [-.3, .2], [-.36, .32], [-.38, .5], [-.33, .66], [-.22, .76], [-.06, .78], [.06, .72], [.14, .6]], .36, .02), MEng, ct, 0, 0, 0);
-  mk(prof([[-.33, .66], [-.22, .77], [-.08, .79], [-.12, .72], [-.26, .64]], .34, .015), MCov, ct, 0, .012, 0);
-  for (const z of [-.2, -.26, -.32]) mk(box(.37, .012, .03), MCov, ct, 0, .42 - z * .5, z, -.4);                    // cylinder fins
-  mk(cyl(.11, .11, .03, 12), ME, ct, .19, .45, .02, 0, 0, PI / 2); mk(cyl(.06, .06, .03, 10), MAlu, ct, .185, .64, .04, 0, 0, PI / 2); // clutch cover, right
-  mk(cyl(.09, .09, .03, 10), MCov, ct, -.19, .43, -.06, 0, 0, PI / 2);                                              // alternator cover, left
-  mk(cyl(.095, .095, .13, 12), MAlu, ct, -.13, .66, .06, 0, 0, PI / 2); mk(cyl(.05, .05, .05, 8), MAlu, ct, -.2, .66, .06, 0, 0, PI / 2); // supercharger
-  tube([-.18, .74, -.8], [-.19, .7, -.35], .045, MB, ct, 6); tube([-.19, .7, -.35], [-.2, .66, .02], .045, MB, ct, 6);
-  mk(box(.36, .3, .05), MGrl, ct, 0, .47, -.44, -.2);
-  // green trellis: same 9 tubes each side, head -> swingarm pivot plates
-  const N = { h: [-.40, .86, .09], l: [-.38, .70, .1], c: [-.02, .81, .2], d: [-.13, .66, .21], e: [.17, .74, .22], f: [.17, .52, .22], g: [.17, .3, .2] };
-  for (const s of [-1, 1]) for (const [a, b] of ['hc', 'ld', 'ce', 'df', 'cd', 'de', 'ef', 'fg', 'hd']) {
-    const p = N[a], q = N[b]; tube([s * p[2], p[1], p[0]], [s * q[2], q[1], q[0]], .014, MFrm, ct, 5);
+const hardware = createBikeParts({ THREE, mk, cyl, box, tube, cone, rod, tyre, wheelFaces, controls,
+  materials: { black: MB, chrome: MC, alu: MAlu, cal: MCal, metal: ME, glass: MVisG } });
+
+function ninjaH2(ct, variant) {
+  const f = MESH.frame, track = variant === 1, rake = f.rake * PI / 180;
+  const frontRadius = .2159 + .120 * .70, fork = (f.head[1] - frontRadius) / Math.cos(rake);
+  const headZ = f.rearZ - f.wb + Math.sin(rake) * fork;
+  const group = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  B.G = { rw: f.rw, rearZ: f.rearZ, fork, rake, pivotY: f.pivot[1], pivotZ: f.pivot[0], swingX: 0 };
+  B.decal = MDec; B.cargo = { y: .966, z: .69 }; B.wheelCol = 0x1a1c20; B.rimCol = 0x659940; B.calCol = 0x989798;
+  RK = rake; T0 = [headZ, f.head[1]];
+  const crown = group(ct, 0, f.head[1], headZ); crown.rotation.x = rake;
+  B.steer = group(crown, 0, 0, 0); B.slider = group(B.steer, 0, -fork, 0);
+  hardware.fork(B.steer, B.slider, { usd: true, span: .203, radius: .0215, length: fork, travel: .12 });
+  B.frontW = hardware.wheel({ rimInches: 17, widthMm: 120, aspect: 70, spokes: 5, plates: [[-.078,.165,'disc'],[.078,.165,'disc']] });
+  B.slider.add(B.frontW);
+  for (const sign of [-1, 1]) hardware.caliper(B.slider, sign * .085, TY.dk > 1 ? .2013 : .165);
+  mk(arc(.311,.323, .98 + rake, 2.58 + rake, .137, 14), MF, B.slider, 0, 0, 0);
+  B.rearH = group(ct, 0, f.rw, f.rearZ);
+  B.rearW = hardware.wheel({ rimInches: 17, widthMm: 200, aspect: 55, spokes: 5, plates: [[.086,.125,'disc']] });
+  B.rearH.add(B.rearW); hardware.caliper(B.rearH, .09, TY.dk > 1 ? .1525 : .125);
+  B.swing = group(ct, 0, (f.rw + f.pivot[1]) / 2, (f.rearZ + f.pivot[0]) / 2);
+  const rise = f.rw - f.pivot[1], run = f.rearZ - f.pivot[0];
+  B.swing.rotation.x = -Math.atan2(rise, run); B.swing.scale.z = Math.hypot(rise, run);
+  tube([-.079,0,-.49],[-.138,.017,.21],.049,MAlu,B.swing,8);
+  tube([-.138,.017,.21],[-.135,0,.5],.043,MAlu,B.swing,8);
+  mk(cyl(.069,.064,.201,14), MAlu, B.rearH, -.052,0,0,0,0,PI/2);
+  hardware.chain(B.swing, B.rearH, -.156, .105);
+  hardware.shock(ct, [0,.414,.188], [0,.704,.28], { link: [0,.393,.287] });
+  for (const sign of [-1, 1]) {
+    mk(box(.005,.011,.11), MDec, ct, sign*.217,.755,-.486,-.25,sign*.10,0);
+    const nodes = [[.088,.861,-.418],[.178,.803,-.203],[.19,.687,-.169],[.177,.767,.028],[.18,.597,.079],[.144,.718,.207],[.138,.45,.118]];
+    for (const [i,j] of [[0,1],[0,2],[1,2],[1,3],[2,3],[2,4],[3,4],[3,5],[4,5],[4,6],[5,6]]) {
+      const point = k => [sign*nodes[k][0],nodes[k][1],nodes[k][2]];
+      tube(point(i),point(j),.0125,MFrm,ct,8);
+    }
+    tube([sign*.14,.513,.129],[sign*.193,.406,.249],.019,MAlu,ct);
+    tube([sign*.181,.407,.249],[sign*.248,.407,.249],.012,MGrip,ct);
+    if (track) mk(box(.13,.014,.123), MCF, ct, sign*.26,.793,-.612,.09,sign*.14,sign*.09);
   }
-  // tank, seat + back rest, tail, tail lamp
-  mk(taper(prof([[.2, .82], [.12, .9], [0, .97], [-.12, .99], [-.24, .96], [-.33, .9], [-.31, .82], [-.1, .78], [.1, .78]], .42, .03, 2), [[-.33, .78], [0, 1], [.2, .72]]), MP, ct, 0, 0, 0);
-  mk(prof([[.18, .86], [.2, .83], [.3, .805], [.42, .815], [.52, .85], [.5, .87], [.38, .845], [.26, .845]], .3, .02, 2), MS, ct, 0, 0, 0);
-  mk(taper(prof([[.18, .8], [.36, .8], [.5, .84], [.57, .9], [.62, .975], [.85, .998], [.81, .94], [.7, .84], [.56, .73], [.32, .67], [.18, .68]], .26, .02), [[.5, 1], [.85, .36]]), MP, ct, 0, 0, 0);
-  mk(prof([[.5, .86], [.55, .92], [.6, .965], [.56, .97], [.48, .9]], .2, .015), MS, ct, 0, 0, 0);
-  mk(box(.1, .03, .05), MTail, ct, 0, .955, .825, .5); // 11.99 accuracy round: the tail stops just behind the rear axle (it ran 20 cm past it)
-  if (!R) { // licence plate on a hanger off the tail, rear signals
-    mk(prof([[.72, .8], [.95, .7], [.98, .6], [.93, .6], [.7, .76]], .06, .008), MK, ct, 0, 0, 0);
-    mk(box(.18, .12, .008), MPl, ct, 0, .64, 1.0, .25); for (const s of [-1, 1]) mk(box(.045, .025, .045), MAmb, ct, s * .1, .74, .94);
+  hardware.controls(B.steer, .008,.051,.304,.226,track ? null : TY.mir ? [.323,.143,-.167] : null);
+  if (!track && !TY.mir) {
+    hardware.mirrors(ct, [.168,.938,-.635], [.329,1.018,-.619]);
+    for (const s of [-1,1]) mk(box(.063,.009,.008), MAmb, ct, s*.331,1.013,-.646);
   }
-  // rear-set pegs on cast alu hangers
-  for (const s of [-1, 1]) { tube([s * .17, .52, .16], [s * .19, .4, .27], .016, MAlu, ct, 5); mk(box(.09, .02, .03), MB, ct, s * .23, .4, .27); }
-  // fairing: nose cowl, big side wings, black lower fins, screen
-  mk(taper(prof([[-.4, .92], [-.55, .97], [-.66, .98], [-.8, .88], [-.9, .8], [-.88, .74], [-.8, .73], [-.62, .74], [-.45, .78], [-.38, .84]], .5, .025), [[-.9, .26], [-.76, .6], [-.58, .92], [-.4, 1]]), MP, ct, 0, 0, 0);
-  mk(taper(prof([[-.36, .84], [-.62, .78], [-.86, .74], [-.82, .68], [-.6, .62], [-.48, .5], [-.42, .33], [-.36, .3], [-.3, .42], [-.2, .58], [-.15, .72], [-.25, .8]], .56, .02), [[-.86, .55], [-.6, .95], [-.3, 1]]), MP, ct, 0, 0, 0);
-  mk(taper(prof([[-.42, .57], [-.62, .6], [-.78, .62], [-.62, .56], [-.47, .44]], .6, .01), [[-.78, .7], [-.5, 1]]), MK, ct, 0, 0, 0);
-  mk(taper(prof([[-.2, .52], [-.4, .48], [-.5, .45], [-.38, .42], [-.22, .46]], .6, .01), [[-.5, .9], [-.2, 1]]), MK, ct, 0, 0, 0);
-  const sT = R ? 1.17 : 1.12;
-  mk(taper(prof([[-.42, .96], [-.46, sT - .06], [-.5, sT], [-.56, sT - .03], [-.66, .99], [-.55, .955]], .3, .006), [[-.66, .55], [-.5, 1]], [[1, 1], [sT, .6]]), MVis, ct, 0, 0, 0);
-  // nose: centre headlamp (H2R: blanked), ram-air mouth on the left, position lights
-  mk(box(.11, .045, .05), R ? MB : MHead, ct, 0, .772, -.925, .2);
-  mk(box(.1, .07, .06), MB, ct, -.1, .735, -.855, .2);
-  if (!R) for (const s of [-1, 1]) {
-    mk(box(.07, .012, .02), MHead, ct, s * .1, .815, -.875, .5, s * .6);                                                 // position light strips
-    mk(box(.03, .02, .05), MAmb, ct, s * .26, .76, -.62);                                                               // front signals
-    tube([s * .23, .95, -.58], [s * .31, .99, -.6], .008, MB, ct, 5);                                                   // mirror stalks + heads (cowl-mounted)
-    mk(prof([[-.05, -.02], [.05, -.026], [.055, .024], [-.045, .03]], .02, .005), MB, ct, s * .33, 1.01, -.6, -.25, PI / 2 + s * .25, 0);
-  } else for (const s of [-1, 1]) for (const [y, z, w] of [[.78, -.6, .13], [.71, -.57, .11]]) mk(box(w, .012, .11), MCF, ct, s * (.27 + w / 2), y, z, .12, 0, s * -.12); // carbon side wings
-  // stainless headers live in B.exh (exhaust part swaps them)
-  // steering: USD fork (black outers), yokes, clip-ons, front wheel, fender
-  T0 = [headZ, headY]; RK = rake;
-  const tilt = new THREE.Group(); tilt.position.set(0, headY, headZ); tilt.rotation.x = rake; ct.add(tilt);
-  const st = B.steer = new THREE.Group(); tilt.add(st);
-  for (const s of [-1, 1]) mk(cyl(.03, .03, .44), MB, st, s * .1, -.2, 0);
-  mk(box(.3, .03, .09), MAlu, st, 0, .015, 0); mk(box(.28, .03, .08), MB, st, 0, -.13, 0);
-  B.slider = new THREE.Group(); st.add(B.slider); B.slider.position.y = -fork;
-  for (const s of [-1, 1]) { mk(cyl(.0215, .0215, .34, 8), MC, B.slider, s * .1, .19, 0); mk(box(.05, .07, .07), MB, B.slider, s * .1, .02, 0); mk(box(.035, .11, .06), MCal, B.slider, s * .108, .1, .1); } // radial monobloc calipers
-  B.frontW = wheelS(.25, .05, .120, .216, true, .165); B.slider.add(B.frontW);
-  mk(arc(.315, .335, 1.35 + rake, 2.45 + rake, .13), MF, B.slider, 0, 0, 0);
-  controls(st, -.003, .04, .34, .24, null);
-  clusterPlane(ct, 0, 1.01, -.44, -.38, .2, .012);                                                                // on the screen's rider-side face (the screen is a solid wedge: inside it the meter was hidden)
-  rider(ct, [1.07, .133, -.7], [1.42, -.1], [.23, 1.075, -.22, -.77, .5], [[.17, .785, .14, -.56, .42, .14], [.19, .53, .132, -.7, .42, .11]]);
-  B.cam = new THREE.Group(); B.cam.position.set(0, 1.34, -.08); ct.add(B.cam);
-  B.exh = new THREE.Group(); ct.add(B.exh);
-  // 4 headers drop in front of the engine, run under it into the collector, then up to the right-side silencer:
-  // stock = big can with a black end cap, slip-on = titanium megaphone, full = blued titanium headers + megaphone; track kit = open megaphone
-  B.buildExh = (s, cf) => {
-    B.exh.clear(); const full = s === 2 || R, hm = full ? xstd(0x8a7f9a, .3, .85) : MAlu;
-    for (const x of [-.12, -.04, .04, .12]) { tube([x, .58, -.33], [x * .9, .24, -.39], .02, hm, B.exh); tube([x * .9, .24, -.39], [x * .4, .13, -.22], .02, hm, B.exh); tube([x * .4, .13, -.22], [.05, .13, -.02], .021, hm, B.exh); }
-    tube([.05, .13, -.02], [.11, .14, .14], .04, hm, B.exh); tube([.11, .14, .14], [.17, .23, .3], .042, hm, B.exh);
-    if (s === 0 && !R) { cone([.17, .23, .3], [.21, .39, .6], .09, .085, cf ? MCF : MAlu, B.exh, 6); cone([.21, .39, .6], [.215, .41, .64], .085, .055, MB, B.exh, 6); } // the stock can is huge and faceted
-    else cone([.17, .23, .3], [.205, .41, .62], .045, .085, cf ? MCF : xstd(full ? 0xa9a39a : 0x9a9ea4, .3, .85), B.exh, 10);
+  if (!track) {
+    tube([0,.924,.766],[0,.669,.974],.018,MB,ct);
+    mk(box(.172,.101,.009), MPl,ct,0,.66,.971,.24);
+    for (const s of [-1,1]) mk(box(.039,.023,.039), MAmb,ct,s*.094,.733,.925);
+  }
+  clusterPlane(ct,0,.972,-.478,-.62,.192,.012);
+  rider(ct,[1.072,.155,-.69],[1.421,-.09],[.284,1.074,-.215,-.76,.49],[[.169,.79,.154,-.55,.42,.14],[.205,.614,.137,-.70,.42,.11]]);
+  B.cam = group(ct,0,1.345,-.077);
+  B.exh = group(ct,0,0,0);
+  B.buildExh = (option, carbonCover) => {
+    B.exh.clear();
+    const finish = option === 2 ? xstd(0x938a9c,.32,.84) : MAlu;
+    for (const x of [-.112,-.038,.038,.112]) {
+      const elbow = [x,.311,-.359], collector = [x*.35,.161,-.123];
+      tube([x,.554,-.275],elbow,.019,finish,B.exh,10);
+      tube(elbow,collector,.019,finish,B.exh,10);
+      tube(collector,[.091,.163,.107],.02,finish,B.exh,10);
+    }
+    const inlet = [.181,.241,.272];
+    tube([.091,.163,.107],inlet,.036,finish,B.exh,10);
+    hardware.muffler(B.exh,inlet,[.222,.376,.585],[.229,.518,.851],option || track ? .063 : .097,carbonCover ? MCF : finish);
+    if (!option && !track) {
+      const shield = prof([[.397,.294],[.57,.338],[.845,.484],[.822,.522],[.722,.511],[.506,.38]],.014,.004);
+      mk(shield,carbonCover ? MCF : MB,B.exh,.30,0,0);
+    }
     batchExh();
   };
 }
@@ -1636,7 +1628,7 @@ function xmax(ct) {
 // the whole body on the bare running gear below. Parts are drawn in bike (ct) coordinates and then hung on the handle their group names,
 // keeping where they are: steer turns with the bars, slider rides with the fork lowers, rear with the rear hub.
 let MESH = null;
-const MATK = { paint: MP, black: MK, matte: MB, chrome: MC, alu: MAlu, metal: ME, cal: MCal, rubber: MR, seat: MS, glass: MVisG, gold: MGold, light: MHead, tail: MTail, amber: MAmb };
+const MATK = { paint: MP, black: MK, matte: MB, chrome: MC, alu: MAlu, metal: ME, cover: MCov, cal: MCal, rubber: MR, seat: MS, glass: MVisG, gold: MGold, light: MHead, tail: MTail, amber: MAmb };
 function addMesh(M, ct, exh) {
   const { g } = buildMdl(THREE, M, k => MATK[k] || xstd(parseInt(k.slice(1), 16), .5, .1)), to = { ct, steer: B.steer, slider: B.slider, rear: B.rearH, exh: exh || ct };
   ct.updateMatrixWorld(true);
@@ -1663,7 +1655,7 @@ function custom(ct) {
   addMesh({ ...M, parts: M.parts.filter(q => q.g !== 'exh') }, ct);
   B.buildExh = () => { B.exh.clear(); addMesh({ ...M, parts: M.parts.filter(q => q.g === 'exh') }, ct, B.exh); batchExh(); };
 }
-const MODELS = { custom, sport, sniper, winner, scooter, supersport, underbone, tmx, aerox, rouser, h2, nmax, xmax, macho: (ct, v) => tmx(ct, v, 1), barako: (ct, v) => tmx(ct, v, 2), surf: (ct) => underbone(ct, 2, 1) };
+const MODELS = { custom, sport, sniper, winner, scooter, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho: (ct, v) => tmx(ct, v, 1), barako: (ct, v) => tmx(ct, v, 2), surf: (ct) => underbone(ct, 2, 1) };
 // Lamps (11.99). Colour: LED units are cool white, the halogen bikes (B.halo: Smash, TMX, Macho, Rouser) warm; the beam on the
 // road (renderer's `head`) follows. lamps(on, brake): headlamp and tail lamp burn with the ignition on, the tail lamp
 // brightens under braking. A fresh build is lit, so the frozen copies of other players' bikes (snapshot) keep their lights.
@@ -1715,7 +1707,7 @@ export function buildModel(bike, spec) {
   Object.assign(TY, { t: sp.tyT || 1, w: sp.tyW || 1, k: sp.tyK | 0, s: sp.tyS ? 1 : 0, rd: sp.rimD | 0, dk: sp.dscK | 0, led: sp.wledC ? 1 : 0, mir: sp.mirK | 0 });
   if (B.skin) { B.skin.geometry.dispose(); B.skin.skeleton.dispose(); B.skin = null; }
   B.var = spec?.var | 0;
-  B.ct.clear(); B.halo = false; B.fenderPaint = false; B.decal = null; B.look = null; B.rimCol = null; B.calCol = null; B.bar = null; B.sc = 0; B.scDz = 0; B.shk = null; B.rods = null; PAL.clear(); for (const m of [MW, MRS, MC, MWF]) palIdx(m); MESH = bike.meshData || null; MODELS[bike.model](B.ct, B.var); B.kind = bike.model; if (MESH && bike.model !== 'custom') addMesh(MESH, B.ct);
+  B.ct.clear(); B.halo = false; B.fenderPaint = false; B.decal = null; B.look = null; B.rimCol = null; B.calCol = null; B.bar = null; B.sc = 0; B.scDz = 0; B.shk = null; B.rods = null; PAL.clear(); for (const m of [MW, MRS, MC, MWF]) palIdx(m); MESH = bike.meshData || null; MODELS[bike.model](B.ct, B.var); B.kind = bike.model; if (MESH && bike.model !== 'custom') addMesh({ ...MESH, parts: MESH.parts.filter(q => !q.v || q.v.includes(B.var)) }, B.ct);
   if (B.rods) for (const [a, b] of B.rods) coil(a, b);
   fit(B.ct, sp, bike.chassis.wb); lampKind(sp.hlC, sp.auxC); LED.d = 1;
   if (spec?.sc && bike.sidecar) { B.sc = 1; sidecar(B.ct, bike.sidecar, bike.chassis.wb); } SC_BLOB.p.z = B.scDz; // any bike with sidecar mount data

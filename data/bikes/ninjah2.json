@@ -6,9 +6,10 @@
  "class": "HYPERBIKE",
  "blurb": "998 cc DOHC 16-valve inline-four (76.0 \u00d7 55.0 mm, 8.5:1) with a gear-driven centrifugal supercharger: the impeller spins at 9.2\u00d7 crank speed, up to ~130,000 rpm. 231 PS @ 11,500 rpm (243 PS with ram air), 141.7 Nm @ 11,000 rpm, 238 kg curb. 6-speed dog-ring gearbox (1 down, 5 up) with an up/down quickshifter and an assist & slipper clutch, 18/44 chain, green steel trellis frame, single-sided swingarm, dual 330 mm discs with radial 4-piston monoblocs. Solo seat.",
  "model": "h2",
+ "mesh": "ninjah2",
  "cluster": "h2",
  "drivetrain": "manual",
- "sidecar": {"struts": [[0.1, 0.3, -0.25, 0.3], [0.11, 0.43, 0.44, 0.3], [0.1, 0.71, 0.3, 0.9]]},
+ "sidecar": {"struts": [[0.19, 0.687, -0.169, 0.3], [0.138, 0.45, 0.118, 0.3], [0.144, 0.718, 0.207, 0.9]]},
  "chassis": {
   "m": 306,
   "r": 0.326,
