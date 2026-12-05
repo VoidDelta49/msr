@@ -6,6 +6,7 @@
   "class": "SCOOTER",
   "blurb": "124.8 cc SOHC eSP, liquid-cooled. 8.2 kW @ 8,500 rpm, 10.8 Nm @ 5,000 rpm, 112 kg. V-Matic CVT with a dry centrifugal clutch, CBS brakes, Idling Stop. No clutch, no gears: twist and go.",
   "model": "scooter",
+  "mesh": "click125",
   "cluster": "scooter",
   "drivetrain": "cvt",
   "sidecar": {"struts": [[0.1, 0.3, -0.25, 0.3], [0.11, 0.31, 0.32, 0.3], [0.1, 0.59, 0.3, 0.9]]},
