@@ -6,6 +6,7 @@
  "class": "UNDERBONE",
  "blurb": "The budget underbone: 125 cc air-cooled SOHC 2-valve carb single, 9.5 hp @ 7,500 rpm, 9.6 Nm @ 6,500 rpm, electric + kick start. 4-speed semi-automatic gearbox with a centrifugal clutch (no clutch lever), chain drive, front disc and rear drum, 17\" cast wheels (2.50-17, 2.75-17), telescopic fork and twin rear shocks, about 95 km/h flat out. Takes the tricycle sidecar in Parts.",
  "model": "surf",
+ "mesh": "surf125",
  "cluster": "smash",
  "drivetrain": "rotary",
  "sidecar": {

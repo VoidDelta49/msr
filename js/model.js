@@ -357,12 +357,13 @@ function drawLivery(kind, paint, lv = '') {
     poly(K, -.36, .78, -.1, .79, -.04, .815, -.3, .815);                                         // lower tank edge
     poly(G, -.34, .825, .13, .85, .14, .9, -.3, .875);                                           // band
     poly(Au, -.3, .882, .14, .907, .14, .914, -.3, .889);                                        // gold line
-  } else if (kind === 'surf') { // Surf 125 (reference pictures): black tail with a swept silver + accent stripe, black lower legshield fin
-    const W = '#c9ccd1', ac = lv === 'k' ? '#8fc23a' : lv === 'o' ? '#e2600f' : W;
-    poly(K, .34, .45, 1.05, .45, 1.05, .95, .62, .95, .46, .79);                                 // tail
-    poly(W, .38, .615, .7, .725, .95, .84, .95, .856, .7, .745, .38, .64);
-    poly(ac, .38, .58, .7, .69, .95, .812, .95, .826, .7, .708, .38, .6);
-    poly(K, -.4, .3, -.05, .3, -.05, .47, -.2, .5, -.38, .47);                                   // legshield fin
+  } else if (kind === 'surf') {
+    const stripe=(c,...uv)=>poly(c,...uv.map((v,i)=>i%2 ? .28575+(408+(uv[i-1]-158)*8/524-v)*1.23/524 : .615-(v-158)*1.23/524));
+    const accent=lv==='k' ? '#9dc140' : lv==='o' ? '#ed982d' : '#becbd3';
+    stripe(K,39,176,143,197,287,237,370,284,382,324,233,303,103,250,43,214);
+    stripe('#c9ced0',75,201,233,244,322,280,344,300,243,264);
+    stripe(accent,134,220,240,249,318,279,356,315,328,307,299,285);
+    stripe(accent,538,310,569,239,612,222,606,234,576,246);
   } else if (kind === 'macho') {
     // Tank cartouche and tool-cover flashes traced in the same 768 px elevation as the panels.
     const stripe = (c, ...xy) => poly(c, ...xy.map((v,i) => i%2 ? .2921+(399-v)*1.26/468 : .62-(v-178)*1.26/468));
@@ -1186,6 +1187,141 @@ function underbone(ct, v, sf = 0) { // sf: Rusi Surf 125 (maker's side + front p
   };
 }
 
+// MP Surf 125. The 800 px right elevation is levelled through its axle centres.
+// Side stations come from the photo. Transverse sections use Rusi's head-on view.
+function surf(ct) {
+  const f = MESH.frame, rim = 17*.0254/2, sectionF = 2.5*.0254, sectionR = 2.75*.0254;
+  const station = (x,u,v) => [x, f.rw + (408 + (u-158)*8/524 - v)*f.wb/524, f.rearZ - (u-158)*f.wb/524];
+  const group = (parent,x,y,z) => {
+    const g = new THREE.Group(); g.position.set(x,y,z); parent.add(g); return g;
+  };
+  RK = f.rake*PI/180;
+  const fork = (f.head[1]-rim-sectionF)/Math.cos(RK);
+  T0 = [f.rearZ-f.wb+fork*Math.sin(RK), f.head[1]];
+  B.G = { rw:f.rw, rearZ:f.rearZ, fork, rake:RK, pivotZ:f.pivot[0], pivotY:f.pivot[1], swingX:0 };
+  B.wheelCol = 0x191a1c; B.calCol = 0xb68e47; B.fenderPaint = true; B.halo = true;
+  B.cargo = { y:.849, z:.798 }; B.decal = MDec;
+  B.rearH = group(ct,0,f.rw,f.rearZ);
+  const crown = group(ct,0,T0[1],T0[0]); crown.rotation.x = RK;
+  B.steer = group(crown,0,0,0); B.slider = group(B.steer,0,-fork,0);
+  B.rearW = wheelG(rim+sectionR/2,sectionR/2,rim,5,.024,false,0,{plates:[[.043,.068,'drum'],[-.043,.068,'drum']]},sectionR);
+  B.frontW = wheelG(rim+sectionF/2,sectionF/2,rim,5,.024,false,.103,{wave:true},sectionF);
+  B.rearH.add(B.rearW); B.slider.add(B.frontW);
+  hardware.fork(B.steer,B.slider,{span:.154,radius:.017,length:fork,travel:.116});
+  hardware.caliper(B.slider,.071,TY.dk>1 ? .126 : .103);
+  const dy = f.rw-f.pivot[1], dz = f.rearZ-f.pivot[0];
+  B.swing = group(ct,0,f.pivot[1]+dy/2,f.pivot[0]+dz/2);
+  B.swing.rotation.x = -Math.atan2(dy,dz); B.swing.scale.z = Math.hypot(dy,dz);
+  for (const side of [-1,1]) {
+    mk(box(.031,.047,1.05),MAlu,B.swing,side*.085,0,0);
+    hardware.shock(ct,station(side*.099,157,401),station(side*.105,187,281));
+  }
+  hardware.chain(B.swing,B.rearH,-.073,.069);
+  mk(prof([[-.53,.055],[-.45,.087],[.36,.082],[.54,.049],[.47,.038],[-.44,.046]],.042,.003),MB,B.swing,-.077,0,0);
+
+  // Join corresponding vertices of successive sections. Keep a separate facet normal per triangle.
+  function surface(parent, material, faces) {
+    const vertices = [];
+    for (const face of faces) for (let i=2;i<face.length;i++) vertices.push(...face[0],...face[i-1],...face[i]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3)); geo.computeVertexNormals();
+    // Coordinates are authored in frame space, even for shells carried by the steering or fork.
+    const mesh = mk(geo,material,ct,0,0,0);
+    if (parent !== ct) parent.attach(mesh);
+  }
+  function strip(parent,mat,a,b) {
+    const faces = [];
+    for (let i=1;i<a.length;i++) faces.push([a[i-1],b[i-1],b[i],a[i]]);
+    surface(parent,mat,faces);
+  }
+  // Each transverse section runs left to right, with raised shoulders and a crowned centreline.
+  function crownPanel(parent,mat,rows,closed) {
+    let last;
+    for (const [u,top,bottom,w] of rows) {
+      const edge = top+(bottom-top)*.22;
+      const section = [[-w*.84,bottom],[-w,edge],[-w*.66,top+1],[0,top],[w*.66,top+1],[w,edge],[w*.84,bottom]].map(([x,v])=>station(x,u,v));
+      if (closed) section.push(section[0]);
+      if (last) strip(parent,mat,section,last);
+      else surface(parent,mat,[section.slice(0,7).reverse()]);
+      last = section;
+    }
+    surface(parent,mat,[last.slice(0,7)]);
+  }
+  crownPanel(ct,MS,[[68,177,189,.043],[97,179,200,.102],[175,185,213,.128],[255,198,231,.135],
+    [327,201,238,.116],[364,200,237,.089],[383,211,235,.063],[389,226,230,.032]],true);
+  crownPanel(B.slider,MF,[[574,263,315,.038],[603,246,295,.064],[631,244,281,.069],
+    [668,249,270,.066],[706,264,276,.052],[737,282,285,.024]],false);
+
+  // Half-sections across the nose, ordered from front centre to rear centre.
+  function shell(parent,rows,mats,frontSplit,lenses) {
+    for (const side of [-1,1]) {
+      const rings = rows.map(([v,nose,cheek,rear,w])=>[
+        station(0,nose,v),station(side*w*frontSplit,nose-(nose-cheek)*.32,v-2),
+        station(side*w,cheek,v),station(side*w*.83,rear+4,v+1),station(0,rear,v)
+      ]);
+      const face = points => side>0 ? points : points.slice().reverse();
+      surface(parent,mats[0],[face(rings[0].slice().reverse()),face(rings.at(-1))]);
+      for (let j=1;j<rings.length;j++) for (let i=0;i<4;i++) {
+        const a=rings[j-1][i], b=rings[j-1][i+1], c=rings[j][i+1], d=rings[j][i];
+        const patch=[a,b,c,d], lamp=lenses?.(j,i);
+        if (lamp) {
+          // Inset the lens inside its painted surround on the same face, with no coplanar overlay.
+          const interp=(s,t)=>a.map((v,k)=>(1-t)*(v*(1-s)+b[k]*s)+t*(d[k]*(1-s)+c[k]*s));
+          const inset=lamp.points.map(([s,t])=>interp(s,t));
+          for (let k=0;k<4;k++) surface(parent,mats[i],[face([patch[k],patch[(k+1)%4],inset[(k+1)%4],inset[k]])]);
+          surface(parent,lamp.mat,[face(inset)]);
+        } else surface(parent,mats[i],[face(patch)]);
+      }
+    }
+  }
+  const apron=[[153,532,524,499,.057],[175,572,550,505,.104],[194,597,570,513,.147],
+    [230,638,587,518,.166],[251,607,569,504,.144],[270,570,543,490,.097]];
+  shell(ct,apron,[MP,MP,MP,MB],.38,(j,i)=>j===3 && i===1 ?
+    {mat:MSil,points:[[.09,.85],[.93,.12],[.95,.65],[.12,.98]]} : null);
+  const nacelle=[[64,531,518,501,.072],[75,548,530,492,.121],[90,556,535,480,.151],
+    [133,568,542,465,.146],[151,537,515,474,.091]];
+  shell(B.steer,nacelle,[MP,MP,MK,MB],.69,(j,i)=>j===3 && i<2 ?
+    {mat:MHead,points:[[i===0?0:.02,.05],[.99,.10],[i===0?.99:.64,.84],[i===0?0:.02,.96]]} : null);
+  const [,meterHeight,meterStation] = station(0,500,86);
+  const [meterZ,meterY] = toSt(meterStation,meterHeight);
+  clusterPlane(B.steer,0,meterY,meterZ,-.74-RK,.159,.009);
+  const [,gripHeight,gripStation] = station(0,486,117);
+  const [barZ,barY] = toSt(gripStation,gripHeight);
+  tube([0,0,0],[0,barY,barZ],.021,MB,B.steer);
+  hardware.controls(B.steer,barY,barZ,.278,.184,[.30,.159,-.037],true);
+  const plate = station(0,39,288);
+  mk(box(.153,.084,.005),MPl,ct,...plate,-.62);
+  // A narrow shadow under the apron seam and the raised central crest follow its V.
+  for (const side of [-1,1]) {
+    const p=(x,u,v)=>station(side*x,u,v);
+    const seam=[p(0,633,237),p(.093,618,235),p(.103,611,236),p(0,631,240)];
+    const crest=[p(0,590,188),p(.012,585,185),p(.009,590,190),p(0,595,193)];
+    surface(ct,MB,[side>0 ? seam : seam.reverse()]);
+    surface(ct,MAlu,[side>0 ? crest : crest.reverse()]);
+  }
+  for (const s of [-1,1]) {
+    const [x,y,z]=station(s*.127,226,255);
+    mk(new THREE.PlaneGeometry(.19,.03),MDec,ct,x,y,z,0,s*PI/2,-s*.29);
+  }
+  rider(ct,[1.077,.255,-.12],[1.438,.214],[.235,1.14,-.008,-.59,.48],
+    [[.142,.801,.101,-.38,.38,.14],[.16,.522,.004,-.4,.39,.11]]);
+  B.cam=group(ct,0,1.34,.15);
+  B.exh=group(ct,0,0,0);
+  B.buildExh=(stage,carbon)=>{
+    B.exh.clear();
+    const bend=[[.05,468,396],[.062,466,430],[.083,446,446],[.131,400,450],[.147,343,448]];
+    const curve=new THREE.CatmullRomCurve3(bend.map(p=>new THREE.Vector3(...station(...p))));
+    mk(new THREE.TubeGeometry(curve,10,.015,6,false),MC,B.exh,0,0,0);
+    const outletU=[25,101,144][stage], radius=[.053,.047,.04][stage];
+    const inlet=station(.147,343,448), shoulder=station(.153,246,431), exit=station(.163,outletU,398);
+    const finish=carbon ? MCF : [MC,MB,MCov][stage];
+    cone(inlet,shoulder,.018,.031,finish,B.exh,10); cone(shoulder,exit,.031,radius,finish,B.exh,12);
+    const lip=station(.163,outletU-3,397);
+    cone(exit,lip,radius,radius*.91,finish,B.exh,12);
+    tube(lip,station(.163,outletU-4,397),radius*.55,MB,B.exh,10); batchExh();
+  };
+}
+
 /* ---------- utility single (Honda TMX Supremo) + PH tricycle sidecar ---------- */
 // 18" spoke wheels (80/100-18, 90/90-18 ≈ 0.31 m radius), 1,306 mm wheelbase, ~27° rake, 782 mm seat. Reference photos:
 // painted teardrop tank with an arrow stripe, black side covers, long flat seat, black rear carrier, upright finned single with
@@ -1749,7 +1885,7 @@ function custom(ct) {
   addMesh({ ...M, parts: M.parts.filter(q => q.g !== 'exh') }, ct);
   B.buildExh = () => { B.exh.clear(); addMesh({ ...M, parts: M.parts.filter(q => q.g === 'exh') }, ct, B.exh); batchExh(); };
 }
-const MODELS = { custom, sport, sniper, winner, scooter: click125, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho, barako: (ct, v) => tmx(ct, v, 2), surf: (ct) => underbone(ct, 2, 1) };
+const MODELS = { custom, sport, sniper, winner, scooter: click125, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho, barako: (ct, v) => tmx(ct, v, 2), surf };
 // Lamps (11.99). Colour: LED units are cool white, the halogen bikes (B.halo: Smash, TMX, Macho, Rouser) warm; the beam on the
 // road (renderer's `head`) follows. lamps(on, brake): headlamp and tail lamp burn with the ignition on, the tail lamp
 // brightens under braking. A fresh build is lit, so the frozen copies of other players' bikes (snapshot) keep their lights.
