@@ -363,12 +363,14 @@ function drawLivery(kind, paint, lv = '') {
     poly(W, .38, .615, .7, .725, .95, .84, .95, .856, .7, .745, .38, .64);
     poly(ac, .38, .58, .7, .69, .95, .812, .95, .826, .7, .708, .38, .6);
     poly(K, -.4, .3, -.05, .3, -.05, .47, -.2, .5, -.38, .47);                                   // legshield fin
-  } else if (kind === 'macho') { // Macho 125 (reference photos): white sweep with an accent line along the tank and the side cover, dark lower tank edge
-    const W = '#f1f1ec', ac = lv === 'r' ? '#b9bdc2' : lv === 'k' ? '#d42a2a' : '#e6e6e1';
-    poly(K, -.36, .78, -.1, .79, -.04, .83, -.3, .83);                                           // lower tank edge
-    poly(W, -.34, .865, -.1, .885, .08, .91, .08, .885, -.1, .86, -.34, .84);                    // tank sweep
-    poly(ac, -.34, .83, -.1, .85, .08, .875, .08, .862, -.1, .838, -.34, .818);                  // accent
-    poly(W, .05, .7, .42, .755, .42, .775, .05, .72); poly(ac, .05, .68, .42, .735, .42, .745, .05, .69); // side cover stripes
+  } else if (kind === 'macho') {
+    // Tank cartouche and tool-cover flashes traced in the same 768 px elevation as the panels.
+    const stripe = (c, ...xy) => poly(c, ...xy.map((v,i) => i%2 ? .2921+(399-v)*1.26/468 : .62-(v-178)*1.26/468));
+    const silver = '#deded9', gold = lv === 'k' ? '#e8b72c' : '#d9ceae';
+    stripe(silver,330,232,370,215,465,201,491,204,516,218,518,226,485,263,475,267,331,265,332,257,473,257,500,226,480,212,463,211,369,224);
+    stripe(gold,334,251,475,236,463,249,335,255);
+    stripe(K,223,268,360,268,348,330,237,310);
+    stripe(gold,263,296,276,283,326,281,321,286,280,288,275,299);
   } else if (kind === 'scooter' && lv !== 'm') {
     // Standard's broken flank graphics and narrow accent on the two-tone apron.
     poly(K,.27,.642,.293,.676,.328,.688,.304,.651);
@@ -1235,8 +1237,100 @@ function sidecar(ct, mt, wb) {
   for (const y of [.36, .45]) { tube([X0 + .05, y, ZB + .08], [X1 - .05, y, ZB + .08], .02, MC, ct); }
   for (const x of [X0 + .1, X1 - .1]) mk(cyl(.03, .03, .02, 8), MAmb, ct, x, .8, ZF - Math.sqrt(NR * NR - (x - XC) ** 2) - .005, PI / 2);
 }
-// m = 1: Rusi Macho 125 (CG-style budget classic, reference photos): 17" spokes (2.75-17, 3.00-17 ≈ 0.29 m), 1,260 mm wheelbase,
-// painted side covers with a stripe, chrome carrier, chrome fenders, rubber fork gaiters, bigger square lamp in a black visor
+// TC 125 right elevation. Frame stations and body profiles share the studio photo's axle datum.
+function macho(ct) {
+  const f = MESH.frame, rim = 17 * .0254 / 2, frontSection = 2.75 * .0254, rearSection = 3 * .0254;
+  RK = f.rake * PI / 180;
+  const fork = (f.head[1] - rim - frontSection) / Math.cos(RK);
+  T0 = [f.rearZ - f.wb + fork * Math.sin(RK), f.head[1]];
+  B.G = { rw: f.rw, rearZ: f.rearZ, rake: RK, fork, pivotZ: f.pivot[0], pivotY: f.pivot[1], swingX: 0 };
+  B.cargo = { y: .831, z: .9 }; B.wheelCol = 0xc3c8cd; B.halo = true;
+  const group = (parent, x, y, z) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g;
+  };
+  const wheel = (section, drum) => wheelWire(rim + section / 2, section / 2, rim, drum, 0, section);
+  B.rearH = group(ct, 0, f.rw, f.rearZ);
+  B.rearW = wheel(rearSection, .079); B.rearH.add(B.rearW);
+  const dy = f.rw - f.pivot[1], dz = f.rearZ - f.pivot[0];
+  B.swing = group(ct, 0, f.pivot[1] + dy / 2, f.pivot[0] + dz / 2);
+  B.swing.rotation.x = -Math.atan2(dy, dz); B.swing.scale.z = Math.hypot(dy, dz);
+  for (const s of [-1, 1]) {
+    mk(box(.03, .039, 1.04), MK, B.swing, s * .091, 0, 0);
+    hardware.shock(ct, [s*.105,.299,.621], [s*.107,.632,.554]);
+  }
+  hardware.chain(B.swing, B.rearH, -.073, .078);
+  mk(prof([[-.52,.052],[-.46,.085],[.46,.087],[.55,.058],[.41,.043]],.046,.003), MK, B.swing,-.076,0,0);
+
+  const crown = group(ct, 0, T0[1], T0[0]); crown.rotation.x = RK;
+  B.steer = group(crown, 0, 0, 0); B.slider = group(B.steer, 0, -fork, 0);
+  B.frontW = wheel(frontSection, .081); B.slider.add(B.frontW);
+  hardware.fork(B.steer, B.slider, { span:.152, radius:.016, travel:.119, length:fork });
+  for (const s of [-1, 1]) {
+    const pleats = Array.from({ length: 17 }, (_, i) => new THREE.Vector2(i%2 ? .032 : .024, i*.0115));
+    mk(new THREE.LatheGeometry(pleats, 6), MR, B.steer, s*.076,.208-fork,0);
+    tube([s*.068,.012,0],[s*.063,.192,.234],.006,MC,B.slider);
+    tube([s*.053,.004,.018],[s*.051,.073,.09],.005,MAlu,B.slider);
+  }
+  // Rolled fender lip and shallow transverse crown on one open shell.
+  const fender = [[.292,-.052],[.302,-.051],[.312,-.031],[.315,0],[.312,.031],[.302,.051],[.292,.052]];
+  mk(new THREE.LatheGeometry(fender.map(([r,x]) => new THREE.Vector2(r,x)), 12, RK-.14, 2.31),
+    MF, B.slider,0,0,0,0,0,PI/2);
+  B.look = sp => {
+    if (!sp.cff) { MF.color.copy(MC.color); MF.roughness = MC.roughness; MF.metalness = MC.metalness; }
+    if (!sp.sprC) MSpr.color.set(0xbac1c4);
+    if (!sp.ec) MCov.color.set(0xb4b9bf);
+  };
+  clusterPlane(B.steer,0,.066,-.012,-1.04,.165);
+  for (const s of [-1,1]) tube([s*.046,.015,0],[s*.13,.093,.093],.011,MC,B.steer);
+  controls(B.steer,.093,.093,.305,.197,[.324,.165,-.025]);
+  rider(ct,[1.052,.27,-.1],[1.422,.22],[.25,1.132,-.01,-.45,.47],
+    [[.15,.762,.11,-.35,.36,.14],[.17,.457,.035,-.42,.51,.11]]);
+  B.cam = group(ct,0,1.325,.18);
+
+  if (!macho.badges) {
+    const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 96;
+    const c = canvas.getContext('2d'); c.fillStyle = '#f3c22a'; c.textAlign = 'center';
+    c.font = 'italic 900 46px sans-serif'; c.fillText('R U S I',128,41);
+    c.font = 'italic bold 39px sans-serif'; c.fillText('TC 125',128,88);
+    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
+    macho.badges = new THREE.MeshStandardMaterial({ map, alphaTest:.4, roughness:.42 });
+  }
+  B.decal = macho.badges;
+  for (const side of [-1,1]) {
+    for (const [x,y,z,w,h,row] of [[.144,.762,-.067,.235,.042,1],[.116,.58,.302,.146,.032,0]]) {
+      const geo = new THREE.PlaneGeometry(w,h), uv = geo.attributes.uv;
+      for (let i=0; i<uv.count; i++) uv.setY(i,(uv.getY(i)+row)/2);
+      mk(geo,B.decal,ct,side*x,y,z,0,side*PI/2,side*.09);
+    }
+  }
+
+  // Head and barrel have separate fin stacks, pitched together along the cylinder axis.
+  const barrel = group(ct,0,.402,-.016); barrel.rotation.x = -.245;
+  for (let i=0; i<10; i++) {
+    const w = i<6 ? .163 : .184, d = i<6 ? .14 : .151;
+    mk(cyl(1,1,.007,8).scale(w/2,1,d/2), MAlu,barrel,0,i*.019,0);
+  }
+  tube([.066,.592,-.091],[.095,.518,-.03],.004,MB,ct);
+  mk(cyl(.023,.023,.105), MAlu,ct,0,.446,.09,0,0,PI/2);
+
+  B.exh = group(ct,0,0,0);
+  B.buildExh = (stage, cf) => {
+    B.exh.clear();
+    const bend = [[.074,.5,-.138],[.104,.476,-.19],[.121,.436,-.211],[.131,.395,-.209],
+      [.144,.28,-.16],[.149,.215,-.11],[.151,.187,-.046],[.153,.18,.116]];
+    const header = new THREE.CatmullRomCurve3(bend.map(p => new THREE.Vector3(...p)));
+    mk(new THREE.TubeGeometry(header, 12, .017, 6, false),MC,B.exh,0,0,0);
+    const end = [.156, [.258,.246,.242][stage], [.879,.626,.498][stage]];
+    const shell = cf ? MCF : [MC,MB,MCov][stage];
+    cone(bend.at(-1), [.155,.193,.253], .018,.028,shell,B.exh,12);
+    cone([.155,.193,.253],end,.028,.047,shell,B.exh,12);
+    const tip = [end[0],end[1]+.002,end[2]+.013];
+    cone(end,tip,.046,.044,shell,B.exh,12);
+    tube(tip,[tip[0],tip[1],tip[2]+.002],.026,MB,B.exh,10);
+    batchExh();
+  };
+}
+
 function tmx(ct, v, m = 0) { // v: unused (the sidecar is generic now, see buildModel). m: 1 = Macho 125, 2 = Barako II 175
   // Barako (Kawasaki's side + 3/4 photos): 3.00-17 both ends, 1,250 mm wheelbase, two shocks per side, black frame / carrier / megaphone
   // muffler with a silver heat shield, painted front fender, fork gaiters, square lamp in a black bikini cowl, "175" on the seat
@@ -1655,7 +1749,7 @@ function custom(ct) {
   addMesh({ ...M, parts: M.parts.filter(q => q.g !== 'exh') }, ct);
   B.buildExh = () => { B.exh.clear(); addMesh({ ...M, parts: M.parts.filter(q => q.g === 'exh') }, ct, B.exh); batchExh(); };
 }
-const MODELS = { custom, sport, sniper, winner, scooter: click125, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho: (ct, v) => tmx(ct, v, 1), barako: (ct, v) => tmx(ct, v, 2), surf: (ct) => underbone(ct, 2, 1) };
+const MODELS = { custom, sport, sniper, winner, scooter: click125, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho, barako: (ct, v) => tmx(ct, v, 2), surf: (ct) => underbone(ct, 2, 1) };
 // Lamps (11.99). Colour: LED units are cool white, the halogen bikes (B.halo: Smash, TMX, Macho, Rouser) warm; the beam on the
 // road (renderer's `head`) follows. lamps(on, brake): headlamp and tail lamp burn with the ignition on, the tail lamp
 // brightens under braking. A fresh build is lit, so the frozen copies of other players' bikes (snapshot) keep their lights.

@@ -3,8 +3,8 @@
 // part: { n name, t type, s sizes (TYPES), p [x, y, z] m, r [x, y, z] degrees, m material (MATS key or '#rrggbb'),
 //         x: 1 = also a mirrored copy at -x, g group (GROUPS), pts [[z, y], ...] (prof: side outline), b [x, y, z] (tube: end point) }
 // No imports: Node tools validate with it (tools/mdl.mjs); buildMdl takes THREE from the caller.
-export const TYPES = { box: ['w', 'h', 'd'], cyl: ['r top', 'r bottom', 'h', 'sides'], sph: ['r', 'y scale'], prof: ['width', 'bevel'], tube: ['r'], torus: ['R', 'r'] };
-export const DEF = { box: [.2, .1, .3], cyl: [.05, .05, .2, 12], sph: [.08, 1], prof: [.2, .01], tube: [.015], torus: [.25, .04] };
+export const TYPES = { box: ['w', 'h', 'd'], cyl: ['r top', 'r bottom', 'h', 'sides'], sph: ['r', 'y scale'], prof: ['width', 'bevel'], tube: ['r', 'sides'], torus: ['R', 'r'] };
+export const DEF = { box: [.2, .1, .3], cyl: [.05, .05, .2, 12], sph: [.08, 1], prof: [.2, .01], tube: [.015, 8], torus: [.25, .04] };
 // colour, roughness, metalness, emissive: the bike's own materials carry the same names (model.js MATK)
 export const MATS = { paint: [0xd23b2a, .36, .2], black: [0x15161a, .34, .3], matte: [0x141518, .6, .2], chrome: [0xd5dae0, .22, 1], alu: [0xb9bec4, .32, .75], metal: [0x2a2c30, .45, .6], cover: [0x60656d, .4, .7],
   rubber: [0x0d0d0d, .95, 0], seat: [0x1b1b1b, .85, 0], glass: [0x2c3036, .15, .5], gold: [0xc39a45, .3, .85], cal: [0x15161a, .34, .3], light: [0xfff8e0, .2, 0, 0xfff4d0], tail: [0x330000, .4, 0, 0xff1a1a], amber: [0x3a2400, .4, 0, 0xff9a1a] };
@@ -54,7 +54,7 @@ export function partGeo(THREE, q) {
   if (q.t === 'cyl') return new THREE.CylinderGeometry(s[0], s[1], s[2], Math.max(3, s[3] | 0));
   if (q.t === 'sph') return new THREE.SphereGeometry(s[0], 16, 10).scale(1, s[1], 1);
   if (q.t === 'torus') return new THREE.TorusGeometry(s[0], s[1], 8, 24).rotateY(Math.PI / 2); // upright in the side view, like a wheel
-  if (q.t === 'tube') { const a = new THREE.Vector3(...(q.p || [0, 0, 0])), d = new THREE.Vector3(...q.b).sub(a); return new THREE.CylinderGeometry(s[0], s[0], d.length(), 8).translate(0, d.length() / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); }
+  if (q.t === 'tube') { const a = new THREE.Vector3(...(q.p || [0, 0, 0])), d = new THREE.Vector3(...q.b).sub(a); return new THREE.CylinderGeometry(s[0], s[0], d.length(), Math.max(3, s[1] | 0)).translate(0, d.length() / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); }
   // prof: the side outline (z, y) extruded s[0] wide, centred on x, edges rounded by s[1]
   const sh = new THREE.Shape(q.pts.map(([z, y]) => new THREE.Vector2(z, y))), b = Math.min(s[1], s[0] / 2 - .001), d = Math.max(.001, s[0] - 2 * b);
   return new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 1 }).rotateY(-Math.PI / 2).translate(d / 2, 0, 0);
