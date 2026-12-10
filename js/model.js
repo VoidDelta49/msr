@@ -352,11 +352,11 @@ function drawLivery(kind, paint, lv = '') {
     poly(Gy, .1, .7, .46, .79, .46, .82, .1, .73);                                              // grey slash
     poly(K, .4, .6, 1.1, .6, 1.1, .9, .86, .89, .5, .85, .4, .86);                              // tail underside
     poly(K, -.75, .8, -.5, .86, -.62, .98, -.75, 1.0);                                          // cowl lower edge
-  } else if (kind === 'barako') { // Barako II (reference photos): dark patterned band along the tank with a thin gold line, dark lower edge
-    const G = lv === 'k' ? '#33363b' : '#1d1e22', Au = '#b08a4a';
-    poly(K, -.36, .78, -.1, .79, -.04, .815, -.3, .815);                                         // lower tank edge
-    poly(G, -.34, .825, .13, .85, .14, .9, -.3, .875);                                           // band
-    poly(Au, -.3, .882, .14, .907, .14, .914, -.3, .889);                                        // gold line
+  } else if (kind === 'barako') {
+    const stripe=(color,...uv)=>poly(color,...uv.map((v,i)=>i%2 ? .2921+(451+(uv[i-1]-186)*14/497-v)*1.25/497 : .625-(v-186)*1.25/497));
+    stripe('#34363a',351,304,370,270,389,266,535,273,530,299,377,293);
+    stripe('#ae9461',366,274,390,271,532,278,532,280,389,274);
+    for (let u=382;u<512;u+=12) stripe(K,u,292,u+9,279,u+14,280,u+5,293);
   } else if (kind === 'surf') {
     const stripe=(c,...uv)=>poly(c,...uv.map((v,i)=>i%2 ? .28575+(408+(uv[i-1]-158)*8/524-v)*1.23/524 : .615-(v-158)*1.23/524));
     const accent=lv==='k' ? '#9dc140' : lv==='o' ? '#ed982d' : '#becbd3';
@@ -1467,6 +1467,146 @@ function macho(ct) {
   };
 }
 
+// Barako II G. Stations use the 800 px Kawasaki electric-start right elevation.
+// Both axles lie on the same game datum after removing the photo's slight tilt.
+function barako(ct) {
+  const f = MESH.frame, scale = f.wb/497, rim = 17*.0254/2, section = 3*.0254;
+  const at = (x,u,v) => [x, f.rw+(451+(u-186)*14/497-v)*scale, f.rearZ-(u-186)*scale];
+  const group = (parent,x,y,z) => {
+    const g = new THREE.Group(); g.position.set(x,y,z); parent.add(g); return g;
+  };
+  RK = f.rake*PI/180; T0 = f.head;
+  const fork = (f.head[1]-f.rw)/Math.cos(RK);
+  B.G = { rw:f.rw, rearZ:f.rearZ, fork, rake:RK, pivotY:f.pivot[1], pivotZ:f.pivot[0], swingX:0 };
+  B.cargo = { y:at(0,40,233)[1], z:at(0,40,233)[2] }; B.halo = true;
+  B.fenderPaint = true; B.wheelCol = 0xc6c9cb;
+  B.rearH = group(ct,0,f.rw,f.rearZ);
+  const wheel = () => wheelWire(rim+section/2,section/2,rim,.075,0,section);
+  B.rearW = wheel(); B.rearH.add(B.rearW);
+  const dy = f.rw-f.pivot[1], dz = f.rearZ-f.pivot[0];
+  B.swing = group(ct,0,f.pivot[1]+dy/2,f.pivot[0]+dz/2);
+  B.swing.rotation.x = -Math.atan2(dy,dz); B.swing.scale.z = Math.hypot(dy,dz);
+  for (const side of [-1,1]) {
+    mk(box(.03,.045,1.04),MK,B.swing,side*.093,0,0);
+    for (const [u,v] of [[170,201],[198,231]]) {
+      const lower=at(side*.106,u,436), upper=at(side*.106,v,314);
+      rod(lower,upper,.011,MC);
+      const axis = new THREE.Vector3(...upper).sub(new THREE.Vector3(...lower));
+      const neck = new THREE.Vector3(...upper).addScaledVector(axis,-.28);
+      const body = mk(new THREE.CylinderGeometry(.026,.026,axis.length()*.56,6,1,true),MK,ct,neck.x,neck.y,neck.z);
+      body.quaternion.setFromUnitVectors(UP,axis.normalize());
+    }
+  }
+  hardware.chain(B.swing,B.rearH,-.075,.083);
+  mk(prof([[-.54,.045],[-.46,.079],[.38,.092],[.55,.059],[.49,.046],[-.43,.046]],.048,0),MK,B.swing,-.079,0,0);
+  const crown = group(ct,0,T0[1],T0[0]); crown.rotation.x = RK;
+  B.steer = group(crown,0,0,0); B.slider = group(B.steer,0,-fork,0);
+  B.frontW = wheel(); B.slider.add(B.frontW);
+  const sleeve = (parent,x,y,z,r,length,material) =>
+    mk(new THREE.CylinderGeometry(r,r,length,8,1,true),material,parent,x,y,z);
+  for (const y of [.004,-.108]) mk(box(.192,.02,.059),MAlu,B.steer,0,y,0);
+  tube(at(0,554,245),at(0,549,305),.029,MK,ct);
+  tube(at(0,549,305),at(0,575,274),.022,MK,ct);
+  const bellows = Array.from({length:15},(_,i)=>new THREE.Vector2(i%2 ? .033 : .025,i*.0125));
+  for (const s of [-1,1]) {
+    sleeve(B.steer,s*.074,-.25,0,.017,.50,MC);
+    sleeve(B.slider,s*.074,.159,0,.025,.318,MAlu);
+    mk(cyl(.029,.029,.018,6),MAlu,B.slider,s*.074,0,0,0,0,PI/2);
+    mk(new THREE.LatheGeometry(bellows,6),MR,B.steer,s*.074,.31-fork,0);
+    tube([s*.068,.016,0],[s*.058,.244,.167],.005,MAlu,B.slider,5);
+  }
+  const lip = [[.298,-.053],[.315,-.052],[.324,0],[.315,.052],[.298,.053]];
+  mk(new THREE.LatheGeometry(lip.map(p=>new THREE.Vector2(...p)),12,RK-.24,2.65),MF,B.slider,0,0,0,0,0,PI/2);
+
+  // Closed cross-sections give the tank and saddle a crown, broad flanks and tucked lower edges.
+  function shell(parent,material,rows) {
+    const vertices = [];
+    const tri = (a,b,c) => vertices.push(...a,...b,...c);
+    let prev;
+    for (const [u,top,bottom,width] of rows) {
+      const depth = bottom-top;
+      const ring = [[0,top],[.73,top+.035*depth],[1,top+.22*depth],[1,bottom-.25*depth],
+        [.79,bottom],[0,bottom],[-.79,bottom],[-1,bottom-.25*depth],[-1,top+.22*depth],[-.73,top+.035*depth]]
+        .map(([x,v])=>at(x*width,u,v));
+      if (prev) for (let i=0;i<ring.length;i++) {
+        const j=(i+1)%ring.length; tri(ring[i],prev[i],prev[j]); tri(ring[i],prev[j],ring[j]);
+      } else for (let i=1;i<ring.length-1;i++) tri(ring[0],ring[i+1],ring[i]);
+      prev=ring;
+    }
+    for (let i=1;i<prev.length-1;i++) tri(prev[0],prev[i],prev[i+1]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3)); g.computeVertexNormals();
+    const mesh = mk(g,material,ct,0,0,0); if (parent!==ct) parent.attach(mesh);
+  }
+  shell(ct,MS,[[81,248,272,.094],[91,234,284,.122],[135,239,290,.136],[205,246,297,.136],
+    [279,258,302,.128],[321,263,305,.11],[347,261,303,.093],[370,259,269,.063]]);
+  shell(ct,MP,[[345,302,312,.092],[371,267,315,.126],[397,250,315,.147],[469,236,318,.147],
+    [510,231,319,.142],[532,233,312,.112],[548,249,285,.066]]);
+  const cap = at(0,493,230);
+  mk(cyl(.045,.047,.012,10),MK,ct,...cap,.06);
+  mk(cyl(.027,.03,.005,8),MCov,ct,0,cap[1]+.007,cap[2],.06);
+
+  // The blunted nose of the bikini fairing surrounds a recessed rectangular reflector.
+  shell(B.steer,MK,[[580,167,195,.054],[597,159,239,.093],[615,154,263,.117],
+    [640,176,272,.123],[662,197,266,.119],[674,211,217,.094]]);
+  function frontPanel(mat,width,height,u,v) {
+    const [x,y,z] = at(0,u,v); mkSt(box(width,height,.009),mat,x,z,y,-.19);
+  }
+  frontPanel(MB,.211,.122,669,236); frontPanel(MAlu,.190,.102,672,236); frontPanel(MHead,.177,.089,674,236);
+  const [,meterY,meterZ] = at(0,590,196), [mz,my] = toSt(meterZ,meterY);
+  clusterPlane(B.steer,0,my,mz,-.8-RK,.157,.008);
+  const [,gripY,gripZ] = at(0,514,171), [gz,gy] = toSt(gripZ,gripY);
+  for (const s of [-1,1]) tube([s*.04,.024,.004],[s*.18,gy,gz],.011,MC,B.steer,6);
+  controls(B.steer,gy,gz,.3425,.237,[.326,.193,-.045]);
+  const plate = at(0,58,356); mk(box(.148,.087,.006),MPl,ct,...plate,-.48);
+  rider(ct,[1.075,.285,-.105],[1.447,.23],[.25,1.141,-.004,-.47,.47],
+    [[.151,.791,.13,-.35,.36,.14],[.17,.493,.048,-.42,.51,.11]]);
+  B.cam = group(ct,0,1.349,.18);
+
+  const barrel = group(ct,...at(0,441,411)); barrel.rotation.x=-.235;
+  for (let i=0;i<8;i++) {
+    const head=i>4, w=head ? .18 : .153, d=head ? .157 : .142;
+    mk(cyl(1,1,.007,6).scale(w*.58,1,d*.58),MAlu,barrel,0,i*.024,0);
+  }
+  tube(at(.084,466,349),at(.081,499,375),.004,MB,ct,5);
+  B.look = sp => { if (!sp.ec) MCov.color.set(0xb6babd); };
+  if (!barako.badges) {
+    const canvas=document.createElement('canvas'); canvas.width=256; canvas.height=192;
+    const c=canvas.getContext('2d'); c.textAlign='center'; c.fillStyle='#efefeb';
+    c.font='italic 900 59px sans-serif'; c.save(); c.translate(128,0); c.scale(1.75,1); c.fillText('175',0,55); c.restore();
+    c.font='italic bold 39px sans-serif'; c.fillText('BARAKO II',128,115);
+    c.font='bold 39px sans-serif'; c.fillText('Kawasaki',128,177);
+    const map=new THREE.CanvasTexture(canvas); map.colorSpace=THREE.SRGBColorSpace;
+    barako.badges=new THREE.MeshStandardMaterial({map,alphaTest:.4,roughness:.48});
+  }
+  B.decal=barako.badges;
+  for (const s of [-1,1]) for (const [x,u,v,w,h,row,angle] of
+    [[.1365,159,274,.215,.064,2,-.093],[.1475,435,282,.198,.036,1,-.022],[.1195,332,340,.168,.038,0,-.04]]) {
+    const g=new THREE.PlaneGeometry(w,h), uv=g.attributes.uv;
+    for (let i=0;i<uv.count;i++) uv.setY(i,(uv.getY(i)+row)/3);
+    mk(g,B.decal,ct,...at(s*x,u,v),0,s*PI/2,s*angle);
+  }
+  B.exh=group(ct,0,0,0);
+  B.buildExh=(stage,carbon)=>{
+    B.exh.clear();
+    const path=[[.054,489,370],[.08,510,378],[.10,523,409],[.114,520,449],
+      [.119,505,480],[.129,478,492],[.143,422,493],[.148,355,488]];
+    const curve=new THREE.CatmullRomCurve3(path.map(p=>new THREE.Vector3(...at(...p))));
+    mk(new THREE.TubeGeometry(curve,10,.019,6,false),ME,B.exh,0,0,0);
+    const endU=[76,145,196][stage], start=at(.148,355,488), shoulder=at(.16,244,474), end=at(.17,endU,444);
+    const body=stage===2 ? MCov : MK;
+    cone(start,shoulder,.022,.051,body,B.exh,10); cone(shoulder,end,.051,.055,body,B.exh,10);
+    const outlet=at(.17,endU-3,443); cone(end,outlet,.055,.049,body,B.exh,10);
+    tube(outlet,at(.17,endU-4,443),.029,MB,B.exh,8);
+    const guard=[[354,480],[268,455],[245,450],[241,483],[257,499],[318,496],[352,493]].map(([u,v])=>{
+      const [,y,z]=at(0,u,v); return [z,y];
+    });
+    mk(prof(guard,.012,.003),carbon ? MCF : MSil,B.exh,.203,0,0);
+    for (let i=0;i<3;i++) mk(box(.002,.032,.008),MB,B.exh,...at(.211,269+i*11,478),-.62);
+    batchExh();
+  };
+}
+
 function tmx(ct, v, m = 0) { // v: unused (the sidecar is generic now, see buildModel). m: 1 = Macho 125, 2 = Barako II 175
   // Barako (Kawasaki's side + 3/4 photos): 3.00-17 both ends, 1,250 mm wheelbase, two shocks per side, black frame / carrier / megaphone
   // muffler with a silver heat shield, painted front fender, fork gaiters, square lamp in a black bikini cowl, "175" on the seat
@@ -1885,7 +2025,7 @@ function custom(ct) {
   addMesh({ ...M, parts: M.parts.filter(q => q.g !== 'exh') }, ct);
   B.buildExh = () => { B.exh.clear(); addMesh({ ...M, parts: M.parts.filter(q => q.g === 'exh') }, ct, B.exh); batchExh(); };
 }
-const MODELS = { custom, sport, sniper, winner, scooter: click125, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho, barako: (ct, v) => tmx(ct, v, 2), surf };
+const MODELS = { custom, sport, sniper, winner, scooter: click125, supersport, underbone, tmx, aerox, rouser, h2: ninjaH2, nmax, xmax, macho, barako, surf };
 // Lamps (11.99). Colour: LED units are cool white, the halogen bikes (B.halo: Smash, TMX, Macho, Rouser) warm; the beam on the
 // road (renderer's `head`) follows. lamps(on, brake): headlamp and tail lamp burn with the ignition on, the tail lamp
 // brightens under braking. A fresh build is lit, so the frozen copies of other players' bikes (snapshot) keep their lights.

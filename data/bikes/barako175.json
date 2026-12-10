@@ -6,6 +6,7 @@
  "class": "WORKHORSE",
  "blurb": "The tricycle king: 176.6 cc air-cooled SOHC 2-valve single (65.5 x 52.4 mm, 9.3:1), Mikuni VM24 carb, 13.41 hp @ 7,500 rpm, 13.7 Nm (1.4 kgf·m) @ 5,500 rpm, DC-CDI, electric + kick start. 4-speed return shift, wet multi-plate clutch, chain drive, 150 mm drum brakes front and rear, 17\" spoke wheels (3.00-17 both ends), semi-double-cradle frame, four rear shocks, 1,250 mm wheelbase, 132 kg, 775 mm seat, 12 L tank.",
  "model": "barako",
+ "mesh": "barako175",
  "cluster": "tmx",
  "drivetrain": "manual",
  "sidecar": {
